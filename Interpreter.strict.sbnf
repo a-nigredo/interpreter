@@ -1,0 +1,37 @@
+; Strict parser-only SBNF for Interpreter.ahk
+; Syntax shape only (no evaluator/operator inventory).
+
+grammar InterpreterStrict;
+
+source          ::= scalar_only EOF
+                  | form EOF
+                  | implicit_form EOF
+                  ;
+
+scalar_only     ::= scalar ;
+implicit_form   ::= expr expr+ ;
+
+expr            ::= form
+                  | optional_symbol
+                  | symbol_ref
+                  | scalar
+                  | bare_symbol
+                  ;
+
+form            ::= "(" expr* ")" ;
+
+scalar          ::= number
+                  | string
+                  | "t"
+                  | "nil"
+                  ;
+
+symbol_ref      ::= "$" bare_symbol ;
+optional_symbol ::= "$" "?" bare_symbol ;
+bare_symbol     ::= atom ;
+
+atom            ::= TOKEN_ATOM ;
+number          ::= TOKEN_NUMBER ;
+string          ::= TOKEN_STRING ;
+EOF             ::= TOKEN_EOF ;
+

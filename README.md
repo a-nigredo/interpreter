@@ -36,6 +36,54 @@ lisp.Eval(["+", 1, ["*", 2, 3]]) ; 7, evaluates the array directly
 - Booleans follow AutoHotkey's native representation: `false` is numeric `0`, and `true` is numeric `1`. The interpreter does not preserve a type distinction between booleans and those numbers; use `number?` or `integer?` to inspect them.
 - Interpreter failures throw `EvaluationError` (defined in `Interpreter.ahk`), which extends AutoHotkey's `Error`. For source-string input, errors with a known location include 1-based `position`, `sourceLine`, and `sourceColumn` properties; the message also includes line and column plus the full source expression, available as `sourceExpression`. The failing parsed expression is exposed as `expr` when available.
 
+## Grammar files
+
+- `Interpreter.sbnf`: Full SBNF with parser shape plus evaluator-recognized form structure and operator families.
+- `Interpreter.strict.sbnf`: Minimal parser-only SBNF (syntax shape only).
+- `Interpreter.compact.ebnf`: Compact EBNF intended for docs/README embedding.
+
+### Grammar quick reference (compact EBNF)
+
+```ebnf
+source         = scalar | form | implicit_form, EOF ;
+implicit_form  = expr, expr, { expr } ;
+
+expr           = form | optional_symbol | symbol_ref | scalar | bare_symbol ;
+form           = "(", { expr }, ")" ;
+
+scalar         = number | string | "t" | "nil" ;
+symbol_ref     = "$", bare_symbol ;
+optional_symbol= "$", "?", bare_symbol ;
+bare_symbol    = atom ;
+
+if_form        = "(", "if", expr, expr, expr, ")" ;
+cond_form      = "(", "cond", cond_clause, { cond_clause }, ")" ;
+cond_clause    = "(", expr, { expr }, ")" ;
+when_form      = "(", "when", expr, expr, { expr }, ")" ;
+do_form        = "(", "do", { expr }, ")" ;
+
+let_form       = "(", "let", binding_list, { expr }, ")" ;
+let_star_form  = "(", "let*", binding_list, { expr }, ")" ;
+binding_list   = "(", { binding_name, expr }, ")" ;
+binding_name   = symbol_ref | bare_symbol ;
+
+func_form      = "(", "func", parameter_list, expr, { expr }, ")" ;
+parameter_list = "(", { binding_name }, ")" ;
+
+set_form       = "(", "set", set_pair, { set_pair }, ")" ;
+set_pair       = "(", binding_name, expr, ")" ;
+
+and_form       = "(", "and", { expr }, ")" ;
+or_form        = "(", "or", { expr }, ")" ;
+not_form       = "(", "not", expr, ")" ;
+get_form       = "(", "get", expr, expr, ")" ;
+
+atom           = TOKEN_ATOM ;
+number         = TOKEN_NUMBER ;
+string         = TOKEN_STRING ;
+EOF            = TOKEN_EOF ;
+```
+
 ## Operators
 
 | Form | Behavior |

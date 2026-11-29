@@ -1,0 +1,42 @@
+(* Compact EBNF for README/docs. Mirrors Interpreter.ahk behavior. *)
+
+source         = scalar | form | implicit_form, EOF ;
+implicit_form  = expr, expr, { expr } ;
+
+expr           = form | optional_symbol | symbol_ref | scalar | bare_symbol ;
+form           = "(", { expr }, ")" ;
+
+scalar         = number | string | "t" | "nil" ;
+symbol_ref     = "$", bare_symbol ;
+optional_symbol= "$", "?", bare_symbol ;
+bare_symbol    = atom ;
+
+(* Key evaluator forms (shape constraints) *)
+if_form        = "(", "if", expr, expr, expr, ")" ;
+cond_form      = "(", "cond", cond_clause, { cond_clause }, ")" ;
+cond_clause    = "(", expr, { expr }, ")" ;
+when_form      = "(", "when", expr, expr, { expr }, ")" ;
+do_form        = "(", "do", { expr }, ")" ;
+
+let_form       = "(", "let", binding_list, { expr }, ")" ;
+let_star_form  = "(", "let*", binding_list, { expr }, ")" ;
+binding_list   = "(", { binding_name, expr }, ")" ;
+binding_name   = symbol_ref | bare_symbol ;
+
+func_form      = "(", "func", parameter_list, expr, { expr }, ")" ;
+parameter_list = "(", { binding_name }, ")" ;
+
+set_form       = "(", "set", set_pair, { set_pair }, ")" ;
+set_pair       = "(", binding_name, expr, ")" ;
+
+and_form       = "(", "and", { expr }, ")" ;
+or_form        = "(", "or", { expr }, ")" ;
+not_form       = "(", "not", expr, ")" ;
+get_form       = "(", "get", expr, expr, ")" ;
+
+(* Lexical placeholders from tokenizer *)
+atom           = TOKEN_ATOM ;
+number         = TOKEN_NUMBER ;
+string         = TOKEN_STRING ;
+EOF            = TOKEN_EOF ;
+
