@@ -12,6 +12,14 @@ seededFunctionInterpreter := Interpreter(256, "((base 10) (add-base (func (x) (+
 resultsPath := A_Args.Length ? A_Args[1] : EnvGet("INTERPRETER_TEST_RESULTS")
 failedTests := 0
 
+PairOperator(left, right) {
+    return left "|" right
+}
+
+AddThreeOperator(first, second, third) {
+    return first + second + third
+}
+
 RecordResult(status, caseName, details := "") {
     global resultsPath
     global failedTests
@@ -158,6 +166,49 @@ AssertInterpreterFacade(caseName) {
         }
         if (instance.Eval("(+ 2 3)") != 5)
             throw Error("expected public Eval to evaluate expressions")
+        customInstance := Interpreter(256, Map("pair-facade", PairOperator))
+        if (customInstance.Eval('(pair-facade 1 2)') != "1|2")
+            throw Error("expected constructor custom operators to wire callback execution")
+        if (customInstance.Eval('(pair-facade 1 (pair-facade 2 3))') != "1|2|3")
+            throw Error("expected constructor custom operators to support nested calls")
+        mixedInstance := Interpreter(256, "((left 2))", Map("sum3-facade", AddThreeOperator))
+        if (mixedInstance.Eval('(sum3-facade $left 3 4)') != 9)
+            throw Error("expected constructor custom operators to coexist with initial bindings")
+
+        caughtBuiltinCollision := false
+        try Interpreter(256, Map("+", PairOperator))
+        catch OperatorRegistrationError
+            caughtBuiltinCollision := true
+        if !caughtBuiltinCollision
+            throw Error("expected constructor custom operators to reject built-in names")
+
+        caughtInvalidContainer := false
+        try Interpreter(256, "((name Ada))", "pair-facade")
+        catch OperatorRegistrationError
+            caughtInvalidContainer := true
+        if !caughtInvalidContainer
+            throw Error("expected constructor custom operators to require a map")
+
+        caughtInvalidSymbol := false
+        try Interpreter(256, Map(1, PairOperator))
+        catch OperatorRegistrationError
+            caughtInvalidSymbol := true
+        if !caughtInvalidSymbol
+            throw Error("expected constructor custom operators to require string symbols")
+
+        caughtMissingFunction := false
+        try Interpreter(256, Map("pair-facade", "MissingOperatorCallback"))
+        catch OperatorRegistrationError
+            caughtMissingFunction := true
+        if !caughtMissingFunction
+            throw Error("expected constructor custom operators to reject unknown function names")
+
+        caughtNonCallable := false
+        try Interpreter(256, Map("pair-facade", 42))
+        catch OperatorRegistrationError
+            caughtNonCallable := true
+        if !caughtNonCallable
+            throw Error("expected constructor custom operators to require callable callbacks")
         RecordResult("PASS", caseName)
     } catch as err {
         RecordResult("FAIL", caseName, err.Message)

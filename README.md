@@ -26,6 +26,7 @@ lisp.Eval(["+", 1, ["*", 2, 3]]) ; 7, evaluates the array directly
 - A form's evaluated operator must be a string naming a registered operator; a number or other value in operator position is not callable.
 - Source syntax can construct arrays with the `array` operator; map literals are not supported. Pass other collections through the environment and read them with `get`, `length`, `contains`, or `in`.
 - Each interpreter caches parsed forms for up to 256 distinct source expressions by default. Configure the limit with the constructor argument, such as `Interpreter(64)`; `0` disables caching. Repeated calls reuse parsed syntax but always reevaluate against the current environment.
+- Constructor signature is `Interpreter(cacheSize := 256, initialBindings := unset, customOperators := unset)`. Pass constructor-time custom operators as a `Map` from symbol name to callable callback.
 - Strings can use double quotes or backticks as delimiters. Backtick escapes in double-quoted strings support `` `n``, `` `r``, and `` `t``; doubled delimiters represent a literal delimiter inside either string form.
 - Atoms include numbers (including decimals and exponents), `t` (true), `nil` (false), strings, and symbols. Only atoms beginning with `$` are symbols; all other unquoted non-numeric atoms are string values. Use `""` for the empty string.
 - Numbers, strings, `t`, and `nil` are self-evaluating; `$`-prefixed symbols are looked up in the evaluation environment. Dotted symbols traverse nested maps, object properties, or arrays; array indices in dotted symbols are 1-based, matching AutoHotkey arrays (for example, `$user.name` or `$items.1`).
@@ -188,6 +189,47 @@ $?user.profile.name ; (or $user.profile.name nil)
 ```
 
 Like `or`, this also returns `nil` for falsey values and for lookup errors such as a missing key or an invalid path through a scalar.
+
+## Custom operators
+
+Register custom operators through the constructor:
+
+```autohotkey
+#Requires AutoHotkey v2.0
+#Include Interpreter.ahk
+
+PairOperator(left, right) {
+    return left "|" right
+}
+
+AddThreeOperator(a, b, c) {
+    return a + b + c
+}
+
+; Explicit 3-argument form: cache size, initial bindings, custom operators
+lisp := Interpreter(256, "((base 10))", Map(
+    "pair", PairOperator,
+    "sum3", AddThreeOperator
+))
+
+lisp.Eval('(pair 1 (pair 2 3))') ; "1|2|3"
+lisp.Eval('(sum3 $base 2 3)')     ; 15
+```
+
+If you only need custom operators and no initial bindings, a convenience form is also supported:
+
+```autohotkey
+lisp := Interpreter(256, Map("pair", PairOperator))
+```
+
+Validation rules:
+
+- Operator symbols must be strings.
+- `customOperators` must be a `Map`.
+- Symbols cannot reuse builtin operator names (for example `+`, `if`, `concat`).
+- Callback values must be callable (function object, closure, or callable object); string callbacks must resolve through `Func(name)`.
+
+Errors raised during custom operator registration or invocation are typed as `OperatorRegistrationError`, `OperatorInvocationError`, or `UnknownOperatorError` (all extend `EvaluationError`).
 
 ## Implementation
 

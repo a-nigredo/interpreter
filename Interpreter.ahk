@@ -41,6 +41,15 @@ class EvaluationError extends Error {
     }
 }
 
+class OperatorRegistrationError extends EvaluationError {
+}
+
+class OperatorInvocationError extends EvaluationError {
+}
+
+class UnknownOperatorError extends OperatorInvocationError {
+}
+
 class SyntaxForm {
     __New(items, position := unset, source := unset) {
         this.items := items
@@ -133,8 +142,14 @@ class Interpreter {
     static _ClosingParenthesis := ")"
     static _OperatorGet := "get"
 
-    __New(cacheSize := 256, initialBindings := unset) {
+    __New(cacheSize := 256, initialBindings := unset, customOperators := unset) {
         this.DefineProp("Eval", {Call: Evaluate})
+
+        ; Convenience: allow Interpreter(cacheSize, Map("op", callback))
+        if !IsSet(customOperators) && IsSet(initialBindings) && (initialBindings is Map) {
+            customOperators := initialBindings
+            initialBindings := unset
+        }
 
         ; Keep the language operators in one registry. Aliases point to the same
         ; implementation, and adding a builtin does not require extending Apply's
@@ -194,6 +209,11 @@ class Interpreter {
             Interpreter._OperatorFloatType, _BuiltinFloatType,
             Interpreter._OperatorStringType, _BuiltinStringType
         )
+        builtinOperators := Map()
+        for opName, _ in builtins
+            builtinOperators[opName] := true
+        if IsSet(customOperators)
+            _RegisterCustomOperators(customOperators)
 
         if !IsNumber(cacheSize) || cacheSize < 0 || cacheSize != Floor(cacheSize)
             throw EvaluationError("Cache size must be a non-negative integer.")
@@ -556,9 +576,9 @@ class Interpreter {
             if (isNamedOperator && op = Interpreter._FormWhen) {
                 _RequireAtLeast(items, 2, Interpreter._FormWhen)
                 condition := _Evaluate(items[2], env)
-                result := false
                 if !_Truthy(condition)
-                    return result
+                    return false
+                result := false
                 index := 3
                 while (index <= items.Length) {
                     result := _Evaluate(items[index], env)
@@ -756,8 +776,8 @@ class Interpreter {
                 if _Truthy(test) {
                     if (clause.items.Length = 1)
                         return test
-                    result := false
                     bodyIndex := 2
+                    result := false
                     while (bodyIndex <= clause.items.Length) {
                         result := _Evaluate(clause.items[bodyIndex], env)
                         bodyIndex += 1
@@ -812,10 +832,42 @@ class Interpreter {
             if (op is LambdaFunction)
                 return _InvokeLambda(op, args)
             if !(op is String)
-                throw EvaluationError("Operator must be a string, got " Type(op))
+                throw OperatorInvocationError("Operator must be a string, got " Type(op))
             if !builtins.Has(op)
-                throw EvaluationError("Unknown operator: " op)
+                throw UnknownOperatorError("Unknown operator: " op)
             return builtins[op](args)
+        }
+
+        _RegisterCustomOperators(operatorsToRegister := unset) {
+            if !IsSet(operatorsToRegister)
+                return
+            if !(operatorsToRegister is Map)
+                throw OperatorRegistrationError("Custom operators must be provided as a Map of symbol to callback.")
+            for symbol, fnOrName in operatorsToRegister
+                _RegisterOperatorBinding(symbol, fnOrName)
+        }
+
+        _RegisterOperatorBinding(symbol, fnOrName) {
+            if !(symbol is String)
+                throw OperatorRegistrationError("Operator symbol must be a string.")
+            _ValidateOperatorName(symbol)
+            if builtinOperators.Has(symbol)
+                throw OperatorRegistrationError("Operator already exists as built-in: " symbol)
+            if builtins.Has(symbol)
+                throw OperatorRegistrationError("Operator already exists: " symbol)
+
+            if (fnOrName is String) {
+                try callback := Func(fnOrName)
+                catch as err
+                    throw OperatorRegistrationError("Operator function was not found: " fnOrName, symbol, err)
+            } else
+                callback := fnOrName
+
+            if !IsObject(callback) || !HasMethod(callback, "Call")
+                throw OperatorRegistrationError("Operator callback must be callable.")
+
+            ; Custom operator callbacks accept evaluated arguments directly.
+            builtins[symbol] := (args) => callback.Call(args*)
         }
 
         _InvokeLambda(function, args) {
@@ -1136,20 +1188,22 @@ class Interpreter {
         }
 
         _BuiltinTrim(args) {
+            op := Interpreter._OperatorTrim
             if (args.Length < 1 || args.Length > 2)
-                throw EvaluationError(Interpreter._OperatorTrim " expects 1 or 2 arguments")
-            text := _RequireString(args[1], Interpreter._OperatorTrim, "text")
-            omitChars := args.Length = 2 ? _RequireString(args[2], Interpreter._OperatorTrim, "omit characters") : " `t`r`n"
+                throw EvaluationError(op " expects 1 or 2 arguments")
+            text := _RequireString(args[1], op, "text")
+            omitChars := args.Length = 2 ? _RequireString(args[2], op, "omit characters") : " `t`r`n"
             return Trim(text, omitChars)
         }
 
         _BuiltinReplace(args) {
-            _RequireCount(args, 3, Interpreter._OperatorReplace)
-            text := _RequireString(args[1], Interpreter._OperatorReplace, "text")
-            search := _RequireString(args[2], Interpreter._OperatorReplace, "search text")
-            replacement := _RequireString(args[3], Interpreter._OperatorReplace, "replacement")
+            op := Interpreter._OperatorReplace
+            _RequireCount(args, 3, op)
+            text := _RequireString(args[1], op, "text")
+            search := _RequireString(args[2], op, "search text")
+            replacement := _RequireString(args[3], op, "replacement")
             if (search = "")
-                throw EvaluationError(Interpreter._OperatorReplace " expects non-empty search text")
+                throw EvaluationError(op " expects non-empty search text")
             return StrReplace(text, search, replacement, true)
         }
 
@@ -1177,13 +1231,15 @@ class Interpreter {
         _BuiltinStripPrefix(args) {
             _RequireCount(args, 2, Interpreter._OperatorStripPrefix)
             text := args[1], prefix := args[2]
-            return (SubStr(text, 1, StrLen(prefix)) = prefix) ? SubStr(text, StrLen(prefix) + 1) : text
+            prefixLen := StrLen(prefix)
+            return (SubStr(text, 1, prefixLen) = prefix) ? SubStr(text, prefixLen + 1) : text
         }
 
         _BuiltinStripSuffix(args) {
             _RequireCount(args, 2, Interpreter._OperatorStripSuffix)
             text := args[1], suffix := args[2]
-            return (suffix != "" && SubStr(text, -StrLen(suffix)) = suffix) ? SubStr(text, 1, StrLen(text) - StrLen(suffix)) : text
+            suffixLen := StrLen(suffix)
+            return (suffix != "" && SubStr(text, -suffixLen) = suffix) ? SubStr(text, 1, StrLen(text) - suffixLen) : text
         }
 
         _BuiltinContains(args) {
