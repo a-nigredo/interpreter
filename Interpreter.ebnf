@@ -1,38 +1,11 @@
-(* EBNF for the Lisp-like language implemented in Interpreter.ahk *)
-(* This grammar models parser shape (syntax) and key evaluator-recognized forms. *)
-
-(* ----------------------------------------------------------------------------- *)
-(* Lexical model *)
-(* ----------------------------------------------------------------------------- *)
-(*
-   Whitespace: space, tab, CR, LF
-   Delimiters tokenized: ( ) [ ] { }
-   Only (...) is accepted by the reader; [] and {} produce unexpected-delimiter errors.
-
-   number  : -?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?
-   string  : "..." or `...` (with doubled quote/backtick escaping)
-   atom    : run of non-whitespace, non-delimiter characters
-*)
-
-(* ----------------------------------------------------------------------------- *)
-(* Top-level parse behavior *)
-(* ----------------------------------------------------------------------------- *)
-
 source          = scalar_only, EOF
                 | form, EOF
                 | implicit_form, EOF
                 ;
 
-(* Matches tokenizer/scalar shortcut in _Parse. *)
 scalar_only     = scalar ;
 
-(* If input has more than one token, does not start with '(', and is not scalar-only,
-   parser wraps everything as one synthetic form. *)
 implicit_form   = expr, expr, { expr } ;
-
-(* ----------------------------------------------------------------------------- *)
-(* Core expressions *)
-(* ----------------------------------------------------------------------------- *)
 
 expr            = form
                 | optional_symbol
@@ -55,12 +28,7 @@ nil_literal     = "nil" ;
 symbol_ref      = "$", bare_symbol ;
 optional_symbol = "$", "?", bare_symbol ;
 
-(* bare_symbol is any atom that is not parsed as number/t/nil. *)
 bare_symbol     = atom ;
-
-(* ----------------------------------------------------------------------------- *)
-(* Evaluator-recognized special forms (shape constraints) *)
-(* ----------------------------------------------------------------------------- *)
 
 if_form         = "(", "if", expr, expr, expr, ")" ;
 cond_form       = "(", "cond", cond_clause, { cond_clause }, ")" ;
@@ -88,10 +56,6 @@ binding_name    = symbol_ref
                 | bare_symbol
                 ;
 
-(* ----------------------------------------------------------------------------- *)
-(* Operator symbols supported as string heads (informational set) *)
-(* ----------------------------------------------------------------------------- *)
-
 arithmetic_op   = "+" | "-" | "*" | "/" | "%"
                 | "floor" | "ceil" | "round" | "abs" | "sqrt" | "pow"
                 | "min" | "max"
@@ -114,12 +78,9 @@ collection_op   = "array" | "map" | "filter" | "reduce" | "distinct" | "in" | "g
 type_op         = "number?" | "integer?" | "float?" | "string?" ;
 effect_op       = "copy-to-clipboard" ;
 
-(* ----------------------------------------------------------------------------- *)
-(* Token placeholders *)
-(* ----------------------------------------------------------------------------- *)
 
-atom            = TOKEN_ATOM ;
-number          = TOKEN_NUMBER ;
-string          = TOKEN_STRING ;
-EOF             = TOKEN_EOF ;
+atom            = ? atom token from lexer ? ;
+number          = ? number token from lexer ? ;
+string          = ? string token from lexer ? ;
+EOF             = ? end of input ? ;
 

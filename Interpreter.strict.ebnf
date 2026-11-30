@@ -1,5 +1,3 @@
-(* Strict parser-only EBNF for Interpreter.ahk *)
-(* Syntax shape only (no evaluator/operator inventory). *)
 
 source          = scalar_only, EOF
                 | form, EOF
@@ -28,8 +26,8 @@ symbol_ref      = "$", bare_symbol ;
 optional_symbol = "$", "?", bare_symbol ;
 bare_symbol     = atom ;
 
-atom            = TOKEN_ATOM ;
-number          = TOKEN_NUMBER ;
-string          = TOKEN_STRING ;
-EOF             = TOKEN_EOF ;
+atom            = ? atom token from lexer ? ;
+number          = ? number token from lexer ? ;
+string          = ? string token from lexer ? ;
+EOF             = ? end of input ? ;
 
