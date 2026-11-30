@@ -76,7 +76,6 @@ string_op       = "concat" | "join" | "length" | "match" | "substr"
 collection_op   = "array" | "map" | "filter" | "reduce" | "distinct" | "in" | "get" ;
 
 type_op         = "number?" | "integer?" | "float?" | "string?" ;
-effect_op       = "copy-to-clipboard" ;
 
 
 atom            = ? atom token from lexer ? ;

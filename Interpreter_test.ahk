@@ -349,26 +349,6 @@ AssertObjectPassthrough(caseName) {
         RecordResult("FAIL", caseName, "Expected evaluation to return the same plain object")
 }
 
-AssertClipboard(caseName, expected) {
-    if (A_Clipboard = expected)
-        RecordResult("PASS", caseName)
-    else
-        RecordResult("FAIL", caseName, "Expected clipboard to contain '" expected "'")
-}
-
-AssertNoResult(caseName, source) {
-    global mainInterpreter
-    try {
-        actual := mainInterpreter.Eval(source)
-        if (actual is NoResult)
-            RecordResult("PASS", caseName)
-        else
-            RecordResult("FAIL", caseName, "Expected NoResult, got " (IsObject(actual) ? Type(actual) : "a value"))
-    } catch as err {
-        RecordResult("FAIL", caseName, err.Message)
-    }
-}
-
 AssertEvaluationError(caseName, source, expectedOperator) {
     global mainInterpreter
     try {
@@ -751,9 +731,6 @@ AssertThrows("Get rejects array index below one", '(get $items 0)', "Array index
 AssertGetOneThrows("Get rejects out-of-range array index", [10, 20], "3", "Array index out of range")
 AssertThrows("Get rejects missing object property", '(get $profile "missing")', "Missing object property", Map("profile", {name: "Ada"}))
 AssertThrows("Get rejects scalar target", '(get 1 "key")', "non-object value")
-AssertNoResult("Copy-to-clipboard returns NoResult", '(copy-to-clipboard "clipboard test")')
-AssertClipboard("Copy-to-clipboard updates clipboard", "clipboard test")
-AssertThrows("Copy-to-clipboard requires one argument", "(copy-to-clipboard)", "expects 1 argument")
 AssertEval("Eval preserves single-quote characters in array strings", ["concat", "'foo'"], "'foo'")
 AssertEval("Eval executes nested expression arrays", ["+", 1, ["*", 2, 3]], 7)
 AssertEval("Eval treats expression array strings as values", ["concat", "foo", "bar"], "foobar")

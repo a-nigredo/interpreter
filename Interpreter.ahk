@@ -68,9 +68,6 @@ class LambdaFunction {
     }
 }
 
-class NoResult {
-}
-
 class Interpreter {
     static _TrueLiteral := "t"
     static _NilLiteral := "nil"
@@ -104,7 +101,6 @@ class Interpreter {
     static _OperatorConcat := "concat"
     static _OperatorJoin := "join"
     static _OperatorArray := "array"
-    static _OperatorCopyToClipboard := "copy-to-clipboard"
     static _OperatorLength := "length"
     static _OperatorMatch := "match"
     static _OperatorSubstr := "substr"
@@ -185,7 +181,6 @@ class Interpreter {
             Interpreter._OperatorConcat, _BuiltinConcat,
             Interpreter._OperatorJoin, _BuiltinJoin,
             Interpreter._OperatorArray, _BuiltinArray,
-            Interpreter._OperatorCopyToClipboard, _BuiltinCopyToClipboard,
             Interpreter._OperatorLength, _BuiltinLength,
             Interpreter._OperatorMatch, _BuiltinMatch,
             Interpreter._OperatorSubstr, _BuiltinSubstr,
@@ -1181,12 +1176,6 @@ class Interpreter {
             return args
         }
 
-        _BuiltinCopyToClipboard(args) {
-            _RequireCount(args, 1, Interpreter._OperatorCopyToClipboard)
-            value := args[1]
-            A_Clipboard := value
-            return NoResult()
-        }
 
         _BuiltinLength(args) {
             _RequireCount(args, 1, Interpreter._OperatorLength)

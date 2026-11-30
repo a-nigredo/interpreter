@@ -15,8 +15,6 @@ lisp.Eval('(if (and t (> 5 2)) (concat "hello" " world") "no")') ; "hello world"
 lisp.Eval('(if $enabled $name "guest")', env) ; "Ada"
 lisp.Eval('(+ $count 1)', env) ; 4
 
-lisp.Eval('(copy-to-clipboard "hello")') ; copies and returns a NoResult marker
-
 lisp.Eval(["+", 1, ["*", 2, 3]]) ; 7, evaluates the array directly
 ```
 
@@ -133,7 +131,6 @@ EOF            = TOKEN_EOF ;
 | `(concat a b ...)` | Concatenates values as strings. |
 | `(join separator value ...)` | Joins values as strings using the required string separator. With no values, returns an empty string. |
 | `(array value ...)` | Creates an array from the evaluated values. With no values, returns an empty array. |
-| `(copy-to-clipboard value)` | Copies a value to the Windows clipboard and returns a `NoResult` marker instead of a printable value. |
 | `(match text regex)` | Returns true when the regular expression matches the text (`RegExMatch`). |
 | `(strip-prefix text prefix)` | Removes a matching prefix; otherwise returns the original string. |
 | `(strip-suffix text suffix)` | Removes a matching suffix; otherwise returns the original string. |
@@ -283,8 +280,6 @@ Errors raised during custom operator registration or invocation are typed as `Op
 ## Implementation
 
 `Eval` is the only evaluation method exposed by an `Interpreter` instance. Its parser, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `cond`, `when`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Interpreter failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
-
-<font color="red">**Important:** `copy-to-clipboard` returns an instance of `NoResult`, not a printable value. Check with `result is NoResult` before displaying an evaluation result.</font>
 
 ## Benchmarking
 
