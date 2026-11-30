@@ -356,6 +356,32 @@ class Interpreter {
 
         _IsSymbol(value) => IsObject(value) && value.HasOwnProp("symbol")
 
+        _IsPlaceholderSymbol(value) => _IsSymbol(value) && (value.symbol = "" || SubStr(value.symbol, 1, 1) = ".")
+
+        _CountDirectPlaceholders(items) {
+            count := 0
+            index := 2
+            while (index <= items.Length) {
+                if _IsPlaceholderSymbol(items[index])
+                    count += 1
+                index += 1
+            }
+            return count
+        }
+
+        _ReplaceDirectPlaceholders(items, parameterName) {
+            replacedItems := []
+            for index, item in items {
+                if (index > 1 && _IsPlaceholderSymbol(item)) {
+                    tail := item.symbol
+                    replacedItems.Push({symbol: parameterName tail})
+                }
+                else
+                    replacedItems.Push(item)
+            }
+            return replacedItems
+        }
+
         _ReadPunctuation(state, token) {
             if _IsOpeningParenthesis(token)
                 return _ReadSequence(state, Interpreter._ClosingParenthesis, token)
@@ -560,6 +586,16 @@ class Interpreter {
         _EvaluateForm(items, env) {
             if (items.Length = 0)
                 return ""
+            placeholderCount := _CountDirectPlaceholders(items)
+            if (placeholderCount > 0) {
+                if _IsPlaceholderSymbol(items[1])
+                    throw EvaluationError("Placeholder cannot be used in operator position")
+                if (placeholderCount != 1)
+                    throw EvaluationError("Shorthand function expects exactly one placeholder: $")
+                parameter := "__arg"
+                rewritten := SyntaxForm(_ReplaceDirectPlaceholders(items, parameter))
+                return LambdaFunction([parameter], [rewritten], _CopyEnvironment(env))
+            }
             head := items[1]
             if _IsSymbol(head)
                 op := _Lookup(env, head.symbol)

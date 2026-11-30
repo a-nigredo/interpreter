@@ -616,7 +616,8 @@ AssertThrows("Computed operator head is evaluated", '((if t "unknown" "unknown")
 AssertEval("Computed operator can select a registered operator", '((if t "+" "*") 2 3)', 5)
 
 ; String and collection builtins.
-collectionEnv := Map("items", [10, 20], "numbers", [1, 2, 3], "lookup", Map("a", 1, "b", 2))
+collectionEnv := Map("items", [10, 20], "numbers", [1, 2, 3], "lookup", Map("a", 1, "b", 2),
+    "users", [{user: {name: "Ada"}}, {user: {name: "Grace"}}])
 AssertEval("Concatenate strings", '(concat "hello" " " "world")', "hello world")
 AssertEval("Concatenate with no arguments", "(concat)", "")
 AssertEval("Join strings with a separator", '(join ", " "red" "green" "blue")', "red, green, blue")
@@ -680,11 +681,21 @@ AssertEval("Map applies a single-parameter callback",
     '(get (map (array 1 2 3) (func (item) (* $item 10))) 3)', 30)
 AssertEval("Map passes one-based index to two-parameter callbacks",
     '(get (map (array 10 20 30) (func (item index) (+ $item $index))) 3)', 33)
+AssertEval("Map supports unary placeholder shorthand",
+    '(get (map (array 1 2 3) (+ $ 10)) 2)', 12)
+AssertEval("Map supports placeholder shorthand with nested path access",
+    '(get (map (array (array 1 2) (array 3 4)) (+ $.2 0)) 1)', 2)
 AssertEval("Map is read-only and preserves source values",
     '(let* (items (array 1 2 3) mapped (map $items (func (item) (+ $item 5))))'
     . ' (and (= (length $items) 3) (= (get $items 1) 1) (= (get $mapped 1) 6)))', true)
 AssertEval("Filter keeps matching values",
     '(length (filter (array 1 2 3 4) (func (item) (= (% $item 2) 0))))', 2)
+AssertEval("Filter supports unary placeholder shorthand",
+    '(length (filter (array 1 2 3 4) (> $ 2)))', 2)
+AssertEval("Filter supports placeholder shorthand with nested path access",
+    '(length (filter (array (array 1 2) (array 3 0) (array 5 7)) (> $.2 1)))', 2)
+AssertEval("Map supports placeholder shorthand with object nested property access",
+    '(get (map $users (concat $.user.name "")) 2)', "Grace", collectionEnv)
 AssertEval("Filter supports index-aware predicate",
     '(get (filter (array 10 20 30) (func (item index) (= $index 2))) 1)', 20)
 AssertEval("Filter is read-only and leaves source unchanged",
@@ -706,6 +717,7 @@ AssertThrows("Map validates source type", '(map "abc" (func (item) $item))', "ex
 AssertThrows("Map validates callback arity", '(map (array 1) (func (a b c) $a))', "callback must accept 1 or 2")
 AssertThrows("Filter validates source type", '(filter 42 (func (item) t))', "expects array to be an array")
 AssertThrows("Filter validates callback arity", '(filter (array 1) (func (a b c) t))', "callback must accept 1 or 2")
+AssertThrows("Placeholder shorthand rejects multiple placeholders", '(+ $ $)', "exactly one placeholder")
 AssertThrows("Reduce validates source type",
     '(reduce "abc" (func (acc item) (+ $acc $item)) 0)', "expects array to be an array")
 AssertThrows("Reduce validates callback arity", '(reduce (array 1) (func (item) $item) 0)', "callback must accept 2 or 3")
