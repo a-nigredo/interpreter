@@ -68,7 +68,7 @@ datetime_op     = "now" | "date-add" | "date-diff" | "format-date"
 comparison_op   = "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">=" ;
 
 string_op       = "concat" | "join" | "length" | "match?" | "substr"
-                | "upper" | "lower" | "trim" | "replace"
+                | "upper" | "lower" | "trim" | "replace" | "replace-regex"
                 | "starts-with?" | "ends-with?" | "index-of"
                 | "strip-prefix" | "strip-suffix" | "contains?"
                 ;

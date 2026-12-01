@@ -108,6 +108,7 @@ class Interpreter {
     static _OperatorLower := "lower"
     static _OperatorTrim := "trim"
     static _OperatorReplace := "replace"
+    static _OperatorReplaceRegex := "replace-regex"
     static _OperatorStartsWith := "starts-with?"
     static _OperatorEndsWith := "ends-with?"
     static _OperatorIndexOf := "index-of"
@@ -192,6 +193,7 @@ class Interpreter {
             Interpreter._OperatorLower, _BuiltinLower,
             Interpreter._OperatorTrim, _BuiltinTrim,
             Interpreter._OperatorReplace, _BuiltinReplace,
+            Interpreter._OperatorReplaceRegex, _BuiltinReplaceRegex,
             Interpreter._OperatorStartsWith, _BuiltinStartsWith,
             Interpreter._OperatorEndsWith, _BuiltinEndsWith,
             Interpreter._OperatorIndexOf, _BuiltinIndexOf,
@@ -1243,6 +1245,17 @@ class Interpreter {
             if (search = "")
                 throw EvaluationError(op " expects non-empty search text")
             return StrReplace(text, search, replacement, true)
+        }
+
+        _BuiltinReplaceRegex(args) {
+            op := Interpreter._OperatorReplaceRegex
+            _RequireCount(args, 3, op)
+            text := _RequireString(args[1], op, "text")
+            pattern := _RequireString(args[2], op, "regex pattern")
+            replacement := _RequireString(args[3], op, "replacement")
+            if (pattern = "")
+                throw EvaluationError(op " expects non-empty regex pattern")
+            return RegExReplace(text, pattern, replacement)
         }
 
         _BuiltinStartsWith(args) {

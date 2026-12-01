@@ -141,6 +141,7 @@ EOF            = TOKEN_EOF ;
 | `(lower text)` | Converts a string to lowercase. |
 | `(trim text [omit-characters])` | Trims the specified characters from both ends. By default, trims spaces, tabs, carriage returns, and line feeds. |
 | `(replace text search replacement)` | Replaces all case-sensitive occurrences of a non-empty search string. |
+| `(replace-regex text pattern replacement)` | Replaces all regular-expression matches (`RegExReplace`) using a non-empty pattern. |
 | `(starts-with? text prefix)` | Performs a case-sensitive prefix check. An empty prefix matches. |
 | `(ends-with? text suffix)` | Performs a case-sensitive suffix check. An empty suffix matches. |
 | `(index-of text search)` | Returns the 1-based position of the first case-sensitive match, or `0` when not found. |
@@ -151,6 +152,12 @@ EOF            = TOKEN_EOF ;
 | `(subset? left-array right-array)` | Returns true when every element of the left array appears in the right array at least as many times (duplicate-aware, order-insensitive at the top level). |
 | `(in? array value)` | Alias for `contains?`. |
 | `(array? value)` | Returns true when the value is an array. |
+
+`replace-regex` follows AutoHotkey `RegExReplace` semantics, including capture-group references in the replacement string:
+
+```lisp
+(replace-regex "Ada Lovelace" "^(\w+) (\w+)$" "$2, $1") ; "Lovelace, Ada"
+```
 
 There is no `boolean?` predicate because AutoHotkey stores `false`/`true` as the same integer values as `0`/`1`; those values satisfy the corresponding integer and number predicates.
 
