@@ -67,15 +67,17 @@ datetime_op     = "now" | "date-add" | "date-diff" | "format-date"
 
 comparison_op   = "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">=" ;
 
-string_op       = "concat" | "join" | "length" | "match" | "substr"
+string_op       = "concat" | "join" | "length" | "match?" | "substr"
                 | "upper" | "lower" | "trim" | "replace"
-                | "starts-with" | "ends-with" | "index-of"
-                | "strip-prefix" | "strip-suffix" | "contains"
+                | "starts-with?" | "ends-with?" | "index-of"
+                | "strip-prefix" | "strip-suffix" | "contains?"
                 ;
 
-collection_op   = "array" | "map" | "filter" | "reduce" | "distinct" | "in" | "get" ;
+collection_op   = "array" | "map" | "filter" | "reduce" | "distinct"
+                | "in?" | "get" | "same-array?" | "same-elements?" | "subset?"
+                ;
 
-type_op         = "number?" | "integer?" | "float?" | "string?" ;
+type_op         = "number?" | "integer?" | "float?" | "string?" | "array?" ;
 
 
 atom            = ? atom token from lexer ? ;

@@ -22,7 +22,8 @@ lisp.Eval(["+", 1, ["*", 2, 3]]) ; 7, evaluates the array directly
 
 - Forms use Lisp syntax with parentheses: `(+ 1 2)`.
 - A form's evaluated operator must be a string naming a registered operator; a number or other value in operator position is not callable.
-- Source syntax can construct arrays with the `array` operator; map literals are not supported. Pass other collections through the environment and read them with `get`, `length`, `contains`, or `in`.
+- Source syntax can construct arrays with the `array` operator; map literals are not supported. Pass other collections through the environment and read them with `get`, `length`, `contains?`, `same-array?`, `same-elements?`, `subset?`, or `in?`.
+- Predicate operators use the `?` suffix (`number?`, `array?`, `match?`, `contains?`, `starts-with?`, `ends-with?`, `same-array?`, `same-elements?`, `subset?`, `in?`).
 - Each interpreter caches parsed forms for up to 256 distinct source expressions by default. Configure the limit with the constructor argument, such as `Interpreter(64)`; `0` disables caching. Repeated calls reuse parsed syntax but always reevaluate against the current environment.
 - Constructor signature is `Interpreter(cacheSize := 256, initialBindings := unset, customOperators := unset)`. Pass constructor-time custom operators as a `Map` from symbol name to callable callback.
 - Strings can use double quotes or backticks as delimiters. Backtick escapes in double-quoted strings support `` `n``, `` `r``, and `` `t``; doubled delimiters represent a literal delimiter inside either string form.
@@ -131,7 +132,7 @@ EOF            = TOKEN_EOF ;
 | `(concat a b ...)` | Concatenates values as strings. |
 | `(join separator value ...)` | Joins values as strings using the required string separator. With no values, returns an empty string. |
 | `(array value ...)` | Creates an array from the evaluated values. With no values, returns an empty array. |
-| `(match text regex)` | Returns true when the regular expression matches the text (`RegExMatch`). |
+| `(match? text regex)` | Returns true when the regular expression matches the text (`RegExMatch`). |
 | `(strip-prefix text prefix)` | Removes a matching prefix; otherwise returns the original string. |
 | `(strip-suffix text suffix)` | Removes a matching suffix; otherwise returns the original string. |
 | `(length value)` | String length, array length, or map entry count. |
@@ -140,12 +141,16 @@ EOF            = TOKEN_EOF ;
 | `(lower text)` | Converts a string to lowercase. |
 | `(trim text [omit-characters])` | Trims the specified characters from both ends. By default, trims spaces, tabs, carriage returns, and line feeds. |
 | `(replace text search replacement)` | Replaces all case-sensitive occurrences of a non-empty search string. |
-| `(starts-with text prefix)` | Performs a case-sensitive prefix check. An empty prefix matches. |
-| `(ends-with text suffix)` | Performs a case-sensitive suffix check. An empty suffix matches. |
+| `(starts-with? text prefix)` | Performs a case-sensitive prefix check. An empty prefix matches. |
+| `(ends-with? text suffix)` | Performs a case-sensitive suffix check. An empty suffix matches. |
 | `(index-of text search)` | Returns the 1-based position of the first case-sensitive match, or `0` when not found. |
 | `(get value key-or-path)` | Retrieves an environment or map key, native object property, or 1-based array index. Dot-separated paths traverse nested values. Missing values raise an error. |
-| `(contains array value)` | Tests array membership. Also supports map keys and substring checks. |
-| `(in array value)` | Alias for `contains`. |
+| `(contains? array value)` | Tests array membership. Also supports map keys and substring checks. |
+| `(same-array? left-array right-array)` | Returns true when both arrays have the same length and the same values at each position (nested arrays are compared recursively). |
+| `(same-elements? left-array right-array)` | Returns true when both arrays contain the same elements with the same multiplicities, ignoring top-level order (nested arrays are still compared by position). |
+| `(subset? left-array right-array)` | Returns true when every element of the left array appears in the right array at least as many times (duplicate-aware, order-insensitive at the top level). |
+| `(in? array value)` | Alias for `contains?`. |
+| `(array? value)` | Returns true when the value is an array. |
 
 There is no `boolean?` predicate because AutoHotkey stores `false`/`true` as the same integer values as `0`/`1`; those values satisfy the corresponding integer and number predicates.
 
@@ -184,6 +189,18 @@ Use `array` to construct arrays in source. Both `get` and dotted symbol paths us
 ```lisp
 (let (items (array "tea" "coffee"))
   (concat $items.1 " and " (get $items 2)))
+```
+
+Use `same-array?` to compare arrays by shape and values:
+
+```lisp
+(same-array? (array 1 (array 2 3)) (array 1 (array 2 3))) ; t
+```
+
+Use `same-elements?` to compare arrays by content regardless of top-level order:
+
+```lisp
+(same-elements? (array 1 2 2 3) (array 3 2 1 2)) ; t
 ```
 
 Use `set` to assign variables in the current environment:

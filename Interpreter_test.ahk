@@ -142,7 +142,7 @@ AssertEnvironment(caseName) {
         if (seededFunctionInterpreter.Eval("($add-base 5)") != 15
             || seededFunctionInterpreter.Eval("($add-base 0)") != 10)
             throw Error("expected constructor bindings to support func values")
-        for expression in ["(= 2 2)", "(not 0)", '(starts-with "abc" "a")', '(match "x" "x")'] {
+        for expression in ["(= 2 2)", "(not 0)", '(starts-with? "abc" "a")', '(match? "x" "x")'] {
             if (Type(mainInterpreter.Eval(expression)) != "Integer")
                 throw Error("expected boolean operators to return native AutoHotkey booleans")
         }
@@ -481,7 +481,7 @@ AssertThrows("Minimum requires a number", "(min)", "expects at least 1")
 AssertThrows("Maximum validates every number", '(max 2 "x")', "Expected a number")
 
 ; UTC date and time operators.
-AssertEval("Now is an ISO UTC string", '(match (now) "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")', true)
+AssertEval("Now is an ISO UTC string", '(match? (now) "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")', true)
 AssertEval("Now returns the current UTC time", '(<= (abs (- (unix-timestamp (now)) $epoch)) 5)', true,
     Map("epoch", DateDiff(A_NowUTC, "19700101000000", "Seconds")))
 AssertEval("Unix epoch", '(unix-timestamp "1970-01-01T00:00:00Z")', 0)
@@ -563,7 +563,7 @@ AssertEval("Nested parenthesized strings parse for regular operators", ["+", "(+
 AssertEval("Nested single-string expression array parses Lisp source", ["if", ["> 1 1"], "foo", "bar"], "bar")
 AssertEval("Nested parenthesized strings parse for special forms", ["if", "(= 2 2)", "yes", "no"], "yes")
 AssertEval("Nested single-string expression array parses atom source", ["concat", ["hello"]], "hello")
-AssertEvaluationCause("EvaluationError preserves a native exception cause", '(match "x" "[")')
+AssertEvaluationCause("EvaluationError preserves a native exception cause", '(match? "x" "[")')
 
 ; Comparisons and aliases.
 AssertEval("Equality operator", "(= 2 2)", true)
@@ -609,6 +609,43 @@ AssertEval("Array evaluates its values", '(get (array (+ 1 2) "second") 1)', 3)
 AssertEval("Array values are available with get", '(get (array "first" "second") 2)', "second")
 AssertEval("Array values are available with one-based symbol paths",
     '(let (arr (array "first" "second")) $arr.1)', "first")
+AssertEval("Array predicate returns true for arrays", "(array? (array 1 2))", true)
+AssertEval("Array predicate returns false for non-arrays", '(array? "x")', false)
+AssertThrows("Array predicate validates argument count", "(array?)", "expects 1 argument")
+AssertEval("Same-array returns true for equal arrays",
+    "(same-array? (array 1 2 3) (array 1 2 3))", true)
+AssertEval("Same-array returns false for arrays with different order",
+    "(same-array? (array 1 2 3) (array 3 2 1))", false)
+AssertEval("Same-array compares nested arrays recursively",
+    "(same-array? (array (array 1 2) 3) (array (array 1 2) 3))", true)
+AssertEval("Same-elements returns true for equal arrays with different order",
+    "(same-elements? (array 1 2 3) (array 3 2 1))", true)
+AssertEval("Same-elements accounts for duplicate counts",
+    "(same-elements? (array 1 1 2) (array 1 2 2))", false)
+AssertEval("Same-elements compares nested arrays recursively",
+    "(same-elements? (array (array 1 2) 3 (array 4 5)) (array (array 4 5) (array 1 2) 3))", true)
+AssertThrows("Same-elements validates left argument type",
+    '(same-elements? "x" (array 1))', "expects left array to be an array")
+AssertThrows("Same-elements validates right argument type",
+    '(same-elements? (array 1) "x")', "expects right array to be an array")
+AssertThrows("Same-elements validates argument count", "(same-elements?)", "expects 2 argument")
+AssertEval("Subset returns true when all left elements are present in right",
+    "(subset? (array 1 2) (array 3 2 1 4))", true)
+AssertEval("Subset returns false when left contains an extra value",
+    "(subset? (array 1 5) (array 1 2 3 4))", false)
+AssertEval("Subset accounts for duplicate counts",
+    "(subset? (array 1 1 2) (array 1 2 2))", false)
+AssertEval("Subset compares nested arrays recursively",
+    "(subset? (array (array 1 2) 3) (array 3 (array 1 2) 4))", true)
+AssertThrows("Subset validates left argument type",
+    '(subset? "x" (array 1))', "expects left array to be an array")
+AssertThrows("Subset validates right argument type",
+    '(subset? (array 1) "x")', "expects right array to be an array")
+AssertThrows("Subset validates argument count", "(subset?)", "expects 2 argument")
+AssertThrows("Same-array validates left argument type",
+    '(same-array? "x" (array 1))', "expects left array to be an array")
+AssertThrows("Same-array validates right argument type",
+    '(same-array? (array 1) "x")', "expects right array to be an array")
 AssertEval("Array symbol paths support arbitrary one-based indexes",
     '(let (arr (array "first" "second" "third" "fourth")) $arr.4)', "fourth")
 AssertEval("Array symbol paths traverse nested values",
@@ -634,29 +671,29 @@ AssertEval("Trim whitespace from both sides", '(trim "  hello `t")', "hello")
 AssertEval("Trim selected characters", '(trim "xxhellox" "x")', "hello")
 AssertEval("Replace all exact matches", '(replace "one ONE one" "one" "two")', "two ONE two")
 AssertThrows("Replace rejects an empty search string", '(replace "hello" "" "x")', "non-empty search")
-AssertEval("Starts-with exact prefix", '(starts-with "hello" "he")', true)
-AssertEval("Starts-with is case-sensitive", '(starts-with "hello" "He")', false)
-AssertEval("Empty prefix matches", '(starts-with "hello" "")', true)
-AssertEval("Ends-with exact suffix", '(ends-with "hello" "lo")', true)
-AssertEval("Ends-with is case-sensitive", '(ends-with "hello" "LO")', false)
-AssertEval("Empty suffix matches", '(ends-with "hello" "")', true)
+AssertEval("Starts-with exact prefix", '(starts-with? "hello" "he")', true)
+AssertEval("Starts-with is case-sensitive", '(starts-with? "hello" "He")', false)
+AssertEval("Empty prefix matches", '(starts-with? "hello" "")', true)
+AssertEval("Ends-with exact suffix", '(ends-with? "hello" "lo")', true)
+AssertEval("Ends-with is case-sensitive", '(ends-with? "hello" "LO")', false)
+AssertEval("Empty suffix matches", '(ends-with? "hello" "")', true)
 AssertEval("Index-of returns one-based position", '(index-of "hello" "ll")', 3)
 AssertEval("Index-of is case-sensitive", '(index-of "hello" "LL")', 0)
 ; Backslashes are literal in this AHK string; use one to pass the regex digit class \d.
-AssertEval("Regular-expression match", '(match "abc123" "^abc\d+$")', true)
+AssertEval("Regular-expression match", '(match? "abc123" "^abc\d+$")', true)
 AssertEval("Strip matching prefix", '(strip-prefix "prefix-value" "prefix-")', "value")
 AssertEval("Strip matching suffix", '(strip-suffix "value-suffix" "-suffix")', "value")
-AssertEval("Array contains value from environment", "(contains $numbers 2)", true, collectionEnv)
-AssertEval("Map contains key from environment", '(contains $lookup "a")', true, collectionEnv)
-AssertEval("String contains substring", '(contains "hello" "ell")', true)
-AssertEval("Membership alias on environment value", "(in $numbers 3)", true, collectionEnv)
-AssertEval("Membership alias supports map keys", '(in $lookup "a")', true, collectionEnv)
-AssertEval("Membership alias supports substrings", '(in "hello" "xyz")', false)
-AssertEval("Membership alias supports nested map keys", '(in $record "name")', true, Map("record", Map("name", "Ada")))
-AssertThrows("Contains rejects unsupported values", "(contains 42 1)", "contains expects")
-AssertEval("Array does not contain value", "(contains $numbers 99)", false, collectionEnv)
-AssertEval("Map does not contain key", '(contains $lookup "missing")', false, collectionEnv)
-AssertEval("String does not contain substring", '(contains "hello" "xyz")', false)
+AssertEval("Array contains value from environment", "(contains? $numbers 2)", true, collectionEnv)
+AssertEval("Map contains key from environment", '(contains? $lookup "a")', true, collectionEnv)
+AssertEval("String contains substring", '(contains? "hello" "ell")', true)
+AssertEval("Membership alias on environment value", "(in? $numbers 3)", true, collectionEnv)
+AssertEval("Membership alias supports map keys", '(in? $lookup "a")', true, collectionEnv)
+AssertEval("Membership alias supports substrings", '(in? "hello" "xyz")', false)
+AssertEval("Membership alias supports nested map keys", '(in? $record "name")', true, Map("record", Map("name", "Ada")))
+AssertThrows("Contains rejects unsupported values", "(contains? 42 1)", "contains? expects")
+AssertEval("Array does not contain value", "(contains? $numbers 99)", false, collectionEnv)
+AssertEval("Map does not contain key", '(contains? $lookup "missing")', false, collectionEnv)
+AssertEval("String does not contain substring", '(contains? "hello" "xyz")', false)
 AssertEval("Map applies a single-parameter callback",
     '(get (map (array 1 2 3) (func (item) (* $item 10))) 3)', 30)
 AssertEval("Map passes one-based index to two-parameter callbacks",
@@ -709,9 +746,9 @@ AssertThrows("Lisp dialect rejects map literals", '{"a" 1}', "Unexpected delimit
 AssertEval("Strip-prefix leaves unmatched text unchanged", '(strip-prefix "value" "prefix")', "value")
 AssertEval("Strip-suffix leaves unmatched text unchanged", '(strip-suffix "value" "-suffix")', "value")
 AssertEval("Strip-suffix with empty suffix is unchanged", '(strip-suffix "value" "")', "value")
-AssertEval("Regex mismatch returns false", '(match "abc" "^z")', false)
+AssertEval("Regex mismatch returns false", '(match? "abc" "^z")', false)
 AssertThrows("Modulo validates argument count", "(% 1)", "expects 2 argument")
-AssertThrows("Match validates argument count", '(match "x")', "expects 2 argument")
+AssertThrows("Match validates argument count", '(match? "x")', "expects 2 argument")
 AssertThrows("Strip-prefix validates argument count", '(strip-prefix "x")', "expects 2 argument")
 AssertThrows("Strip-suffix validates argument count", '(strip-suffix "x")', "expects 2 argument")
 AssertThrows("Length validates argument count", "(length)", "expects 1 argument")

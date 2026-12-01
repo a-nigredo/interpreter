@@ -102,27 +102,31 @@ class Interpreter {
     static _OperatorJoin := "join"
     static _OperatorArray := "array"
     static _OperatorLength := "length"
-    static _OperatorMatch := "match"
+    static _OperatorMatch := "match?"
     static _OperatorSubstr := "substr"
     static _OperatorUpper := "upper"
     static _OperatorLower := "lower"
     static _OperatorTrim := "trim"
     static _OperatorReplace := "replace"
-    static _OperatorStartsWith := "starts-with"
-    static _OperatorEndsWith := "ends-with"
+    static _OperatorStartsWith := "starts-with?"
+    static _OperatorEndsWith := "ends-with?"
     static _OperatorIndexOf := "index-of"
     static _OperatorStripPrefix := "strip-prefix"
     static _OperatorStripSuffix := "strip-suffix"
-    static _OperatorContains := "contains"
+    static _OperatorContains := "contains?"
+    static _OperatorSameArray := "same-array?"
+    static _OperatorSameElements := "same-elements?"
+    static _OperatorSubset := "subset?"
     static _OperatorMap := "map"
     static _OperatorFilter := "filter"
     static _OperatorReduce := "reduce"
     static _OperatorDistinct := "distinct"
-    static _OperatorIn := "in"
+    static _OperatorIn := "in?"
     static _OperatorNumberType := "number?"
     static _OperatorIntegerType := "integer?"
     static _OperatorFloatType := "float?"
     static _OperatorStringType := "string?"
+    static _OperatorArrayType := "array?"
     static _FormIf := "if"
     static _FormCond := "cond"
     static _FormWhen := "when"
@@ -194,6 +198,9 @@ class Interpreter {
             Interpreter._OperatorStripPrefix, _BuiltinStripPrefix,
             Interpreter._OperatorStripSuffix, _BuiltinStripSuffix,
             Interpreter._OperatorContains, _BuiltinContains,
+            Interpreter._OperatorSameArray, _BuiltinSameArray,
+            Interpreter._OperatorSameElements, _BuiltinSameElements,
+            Interpreter._OperatorSubset, _BuiltinSubset,
             Interpreter._OperatorMap, _BuiltinMap,
             Interpreter._OperatorFilter, _BuiltinFilter,
             Interpreter._OperatorReduce, _BuiltinReduce,
@@ -202,7 +209,8 @@ class Interpreter {
             Interpreter._OperatorNumberType, _BuiltinNumberType,
             Interpreter._OperatorIntegerType, _BuiltinIntegerType,
             Interpreter._OperatorFloatType, _BuiltinFloatType,
-            Interpreter._OperatorStringType, _BuiltinStringType
+            Interpreter._OperatorStringType, _BuiltinStringType,
+            Interpreter._OperatorArrayType, _BuiltinArrayType
         )
         builtinOperators := Map()
         for opName, _ in builtins
@@ -1149,6 +1157,11 @@ class Interpreter {
             return args[1] is String
         }
 
+        _BuiltinArrayType(args) {
+            _RequireCount(args, 1, Interpreter._OperatorArrayType)
+            return args[1] is Array
+        }
+
         _BuiltinConcat(args) {
             value := ""
             for item in args
@@ -1269,7 +1282,31 @@ class Interpreter {
 
         _BuiltinContains(args) {
             _RequireCount(args, 2, Interpreter._OperatorContains)
-            return _Contains(args[1], args[2])
+            return _Contains(args[1], args[2], Interpreter._OperatorContains)
+        }
+
+        _BuiltinSameArray(args) {
+            op := Interpreter._OperatorSameArray
+            _RequireCount(args, 2, op)
+            left := _RequireArray(args[1], op, "left array")
+            right := _RequireArray(args[2], op, "right array")
+            return _ArraysContainTheSame(left, right)
+        }
+
+        _BuiltinSameElements(args) {
+            op := Interpreter._OperatorSameElements
+            _RequireCount(args, 2, op)
+            left := _RequireArray(args[1], op, "left array")
+            right := _RequireArray(args[2], op, "right array")
+            return _ArraysHaveSameElements(left, right)
+        }
+
+        _BuiltinSubset(args) {
+            op := Interpreter._OperatorSubset
+            _RequireCount(args, 2, op)
+            left := _RequireArray(args[1], op, "left array")
+            right := _RequireArray(args[2], op, "right array")
+            return _ArrayIsSubset(left, right)
         }
 
         _BuiltinMap(args) {
@@ -1391,7 +1428,7 @@ class Interpreter {
             throw EvaluationError("Variable is not present: " name)
         }
 
-        _Contains(collection, value) {
+        _Contains(collection, value, op := Interpreter._OperatorContains) {
             if (collection is Array) {
                 for item in collection
                     if _ValuesEqual(item, value)
@@ -1402,13 +1439,78 @@ class Interpreter {
                 return collection.Has(value)
             if (collection is String)
                 return InStr(collection, value) != 0
-            throw EvaluationError("contains expects an array, map, or string")
+            throw EvaluationError(op " expects an array, map, or string")
         }
 
         _ValuesEqual(left, right) {
             if IsObject(left) || IsObject(right)
                 return left == right
             return left = right
+        }
+
+        _ArraysContainTheSame(left, right) {
+            if (left.Length != right.Length)
+                return false
+            index := 1
+            while (index <= left.Length) {
+                leftItem := left[index]
+                rightItem := right[index]
+                if !_CollectionValueEqual(leftItem, rightItem)
+                    return false
+                index += 1
+            }
+            return true
+        }
+
+        _ArraysHaveSameElements(left, right) {
+            if (left.Length != right.Length)
+                return false
+            usedRightIndexes := Map()
+            for leftItem in left {
+                foundMatch := false
+                for rightIndex, rightItem in right {
+                    if usedRightIndexes.Has(rightIndex)
+                        continue
+                    if _CollectionValueEqual(leftItem, rightItem) {
+                        usedRightIndexes[rightIndex] := true
+                        foundMatch := true
+                        break
+                    }
+                }
+                if !foundMatch
+                    return false
+            }
+            return true
+        }
+
+        _CollectionValueEqual(left, right) {
+            if (left is Array || right is Array) {
+                if !(left is Array) || !(right is Array)
+                    return false
+                return _ArraysContainTheSame(left, right)
+            }
+            return _ValuesEqual(left, right)
+        }
+
+        _ArrayIsSubset(left, right) {
+            if (left.Length > right.Length)
+                return false
+            usedRightIndexes := Map()
+            for leftItem in left {
+                foundMatch := false
+                for rightIndex, rightItem in right {
+                    if usedRightIndexes.Has(rightIndex)
+                        continue
+                    if _CollectionValueEqual(leftItem, rightItem) {
+                        usedRightIndexes[rightIndex] := true
+                        foundMatch := true
+                        break
+                    }
+                }
+                if !foundMatch
+                    return false
+            }
+            return true
         }
 
         _RequireArray(value, op, argumentName) {
