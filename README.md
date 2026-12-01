@@ -25,6 +25,7 @@ lisp.Eval(["+", 1, ["*", 2, 3]]) ; 7, evaluates the array directly
 - Source syntax can construct arrays with the `array` operator; map literals are not supported. Pass other collections through the environment and read them with `get`, `length`, `contains?`, `same-array?`, `same-elements?`, `subset?`, or `in?`.
 - Predicate operators use the `?` suffix (`number?`, `array?`, `match?`, `contains?`, `starts-with?`, `ends-with?`, `same-array?`, `same-elements?`, `subset?`, `in?`).
 - Each interpreter caches parsed forms for up to 256 distinct source expressions by default. Configure the limit with the constructor argument, such as `Interpreter(64)`; `0` disables caching. Repeated calls reuse parsed syntax but always reevaluate against the current environment.
+- Call `lisp.CleanCache()` to clear cached parsed expressions for an interpreter instance; it returns the number of cached entries removed.
 - Constructor signature is `Interpreter(cacheSize := 256, initialBindings := unset, customOperators := unset)`. Pass constructor-time custom operators as a `Map` from symbol name to callable callback.
 - Strings can use double quotes or backticks as delimiters. Backtick escapes in double-quoted strings support `` `n``, `` `r``, and `` `t``; doubled delimiters represent a literal delimiter inside either string form.
 - Atoms include numbers (including decimals and exponents), `t` (true), `nil` (false), strings, and symbols. Only atoms beginning with `$` are symbols; all other unquoted non-numeric atoms are string values. Use `""` for the empty string.
@@ -303,7 +304,7 @@ Errors raised during custom operator registration or invocation are typed as `Op
 
 ## Implementation
 
-`Eval` is the only evaluation method exposed by an `Interpreter` instance. Its parser, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `cond`, `when`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Interpreter failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
+`Eval` and `CleanCache` are the public methods exposed by an `Interpreter` instance. Its parser, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `cond`, `when`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Interpreter failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
 
 ## Benchmarking
 

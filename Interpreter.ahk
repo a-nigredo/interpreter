@@ -145,6 +145,7 @@ class Interpreter {
 
     __New(cacheSize := 256, initialBindings := unset, customOperators := unset) {
         this.DefineProp("Eval", {Call: Evaluate})
+        this.DefineProp("CleanCache", {Call: CleanCache})
 
         ; Convenience: allow Interpreter(cacheSize, Map("op", callback))
         if !IsSet(customOperators) && IsSet(initialBindings) && (initialBindings is Map) {
@@ -517,6 +518,13 @@ class Interpreter {
                 expiredSource := expressionCacheOrder.RemoveAt(1)
                 expressionCache.Delete(expiredSource)
             }
+        }
+
+        _ClearExpressionCache() {
+            clearedCount := expressionCacheOrder.Length
+            expressionCache := Map()
+            expressionCacheOrder := []
+            return clearedCount
         }
 
         _GetOrParseExpression(source) {
@@ -1587,5 +1595,6 @@ class Interpreter {
         }
 
         Evaluate(interpreter, source, env := 0) => EvalInternal(source, env)
+        CleanCache(interpreter) => _ClearExpressionCache()
     }
 }

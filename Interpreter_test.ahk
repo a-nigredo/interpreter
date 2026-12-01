@@ -156,7 +156,7 @@ AssertInterpreterFacade(caseName) {
     try {
         instance := Interpreter()
         for name, value in ObjOwnProps(instance) {
-            if (name != "Eval")
+            if (name != "Eval" && name != "CleanCache")
                 throw Error("unexpected interpreter member: " name)
         }
         for name in ["_Evaluate", "_CopyEnvironment", "_CreateEnvironment",
@@ -166,6 +166,8 @@ AssertInterpreterFacade(caseName) {
         }
         if (instance.Eval("(+ 2 3)") != 5)
             throw Error("expected public Eval to evaluate expressions")
+        if (instance.CleanCache() != 1)
+            throw Error("expected CleanCache to clear parsed expressions and return count")
         customInstance := Interpreter(256, Map("pair-facade", PairOperator))
         if (customInstance.Eval('(pair-facade 1 2)') != "1|2")
             throw Error("expected constructor custom operators to wire callback execution")
@@ -209,6 +211,25 @@ AssertInterpreterFacade(caseName) {
             caughtNonCallable := true
         if !caughtNonCallable
             throw Error("expected constructor custom operators to require callable callbacks")
+        RecordResult("PASS", caseName)
+    } catch as err {
+        RecordResult("FAIL", caseName, err.Message)
+    }
+}
+
+AssertCleanCache(caseName) {
+    try {
+        instance := Interpreter()
+        first := CaptureFailedForm(instance, "(unknown-cache-clean 1)")
+        if (instance.CleanCache() != 1)
+            throw Error("expected CleanCache to report one cleared expression")
+        second := CaptureFailedForm(instance, "(unknown-cache-clean 1)")
+        if (first == second)
+            throw Error("expected cached form identity to change after CleanCache")
+        if (instance.CleanCache() != 1)
+            throw Error("expected the second parse to be cached before cleaning again")
+        if (instance.CleanCache() != 0)
+            throw Error("expected CleanCache to be idempotent on an empty cache")
         RecordResult("PASS", caseName)
     } catch as err {
         RecordResult("FAIL", caseName, err.Message)
@@ -971,5 +992,6 @@ AssertEval("or uses fallback for a missing AHK object property", '(or $missing "
 AssertEval("or uses fallback for a missing nested object property", '(or $user.missing "guest")', "guest", objectLookupEnv)
 AssertEvalCache("Parsed expression cache reuses syntax but reevaluates environment")
 AssertCacheConfiguration("Cache size defaults to 256 and is configurable")
+AssertCleanCache("CleanCache clears parsed expression cache")
 
 ExitApp(failedTests > 0 ? 1 : 0)
