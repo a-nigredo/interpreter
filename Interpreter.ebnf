@@ -31,6 +31,7 @@ optional_symbol = "$", "?", bare_symbol ;
 bare_symbol     = atom ;
 
 if_form         = "(", "if", expr, expr, expr, ")" ;
+if_error_form   = "(", "if-error", expr, expr, ")" ;
 cond_form       = "(", "cond", cond_clause, { cond_clause }, ")" ;
 cond_clause     = "(", expr, { expr }, ")" ;
 when_form       = "(", "when", expr, expr, { expr }, ")" ;

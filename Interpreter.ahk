@@ -129,6 +129,7 @@ class Interpreter {
     static _OperatorStringType := "string?"
     static _OperatorArrayType := "array?"
     static _FormIf := "if"
+    static _FormIfError := "if-error"
     static _FormCond := "cond"
     static _FormWhen := "when"
     static _FormDo := "do"
@@ -619,6 +620,13 @@ class Interpreter {
                 _RequireCount(items, 4, Interpreter._FormIf)
                 condition := _Evaluate(items[2], env)
                 return _Truthy(condition) ? _Evaluate(items[3], env) : _Evaluate(items[4], env)
+            }
+            if (isNamedOperator && op = Interpreter._FormIfError) {
+                _RequireCount(items, 3, Interpreter._FormIfError)
+                try
+                    return _Evaluate(items[2], env)
+                catch
+                    return _Evaluate(items[3], env)
             }
             if (isNamedOperator && op = Interpreter._FormCond)
                 return _EvaluateCond(items, env)
