@@ -900,6 +900,19 @@ AssertEval("If treats true from environment as true", "(if $value 1 2)", 1, Map(
 AssertEval("If coerces zero returned by a form to false", "(if (- 1 1) 1 2)", 2)
 AssertEval("If treats empty string returned by a form as false", '(if (concat "") 1 2)', 2)
 AssertThrows("If requires three arguments", "(if t 1)", "expects 4 argument")
+AssertEval("If-let binds and returns then branch when value is truthy",
+    '(if-let (name "Ada") (concat "Hi, " $name) "guest")', "Hi, Ada")
+AssertEval("If-let evaluates else branch when bound value is falsey",
+    '(if-let (name nil) (concat "Hi, " $name) "guest")', "guest")
+AssertEval("If-let does not evaluate the unselected branch",
+    '(if-let (name nil) (/ 1 0) "ok")', "ok")
+AssertEval("If-let keeps binding local to then branch",
+    '(do (if-let (name "Ada") $name "guest") (or $?name "missing"))', "missing")
+AssertEval("If-let supports expression arrays",
+    ["if-let", ["name", ["concat", "A", "da"]], ['(concat "Hi, " $name)'], "guest"], "Hi, Ada")
+AssertThrows("If-let requires a binding pair", "(if-let name 1 2)", "binding pair")
+AssertThrows("If-let rejects dotted binding names", "(if-let (a.b 1) 1 2)", "cannot contain a dot")
+AssertThrows("If-let requires then and else branches", "(if-let (x 1) 2)", "expects 4 argument")
 AssertEval("If-error returns the first form when it succeeds", '(if-error (concat "ok") "fallback")', "ok")
 AssertEval("If-error evaluates the fallback when the first form throws", '(if-error (/ 1 0) 42)', 42)
 AssertEval("If-error does not evaluate fallback when first form succeeds", '(if-error 7 (/ 1 0))', 7)
@@ -912,6 +925,19 @@ AssertThrows("When evaluates earlier body expressions", "(when t (/ 1 0) 42)", "
 AssertEval("When without a body returns nil", "(when t)", false)
 AssertEval("When evaluates conditions in expression arrays", ["when", ["=", 2, 2], 1, 2], 2)
 AssertThrows("When requires a condition", "(when)", "expects at least 2 argument")
+AssertEval("When-let binds and evaluates its body when value is truthy",
+    '(when-let (name "Ada") (concat "Hi, " $name))', "Hi, Ada")
+AssertEval("When-let returns nil when bound value is falsey",
+    '(when-let (name nil) (concat "Hi, " $name))', false)
+AssertEval("When-let does not evaluate body when value is falsey",
+    '(when-let (name nil) (/ 1 0))', false)
+AssertEval("When-let keeps binding local to its body",
+    '(do (when-let (name "Ada") $name) (or $?name "missing"))', "missing")
+AssertEval("When-let supports expression arrays",
+    ["when-let", ["name", ["concat", "A", "da"]], ['(concat "Hi, " $name)']], "Hi, Ada")
+AssertThrows("When-let requires a binding pair", "(when-let name 1)", "binding pair")
+AssertThrows("When-let rejects dotted binding names", "(when-let (a.b 1) 2)", "cannot contain a dot")
+AssertThrows("When-let requires at least a binding", "(when-let)", "expects at least 2 argument")
 AssertEval("And with no operands is true", "(and)", true)
 AssertEval("And returns the original last operand", "(and t 1)", 1)
 AssertEval("And returns the original false operand", "(and t 0)", 0)

@@ -31,7 +31,7 @@ lisp.Eval(["+", 1, ["*", 2, 3]]) ; 7, evaluates the array directly
 - Atoms include numbers (including decimals and exponents), `t` (true), `nil` (false), strings, and symbols. Only atoms beginning with `$` are symbols; all other unquoted non-numeric atoms are string values. Use `""` for the empty string.
 - Numbers, strings, `t`, and `nil` are self-evaluating; `$`-prefixed symbols are looked up in the evaluation environment. Dotted symbols traverse nested maps, object properties, or arrays; array indices in dotted symbols are 1-based, matching AutoHotkey arrays (for example, `$user.name` or `$items.1`).
 - `$?name` and `$?user.name` are shorthand for `(or $name nil)` and `(or $user.name nil)`. They return `nil` for lookup errors and falsey values, including `0` and `""`.
-- `if`, `when`, `and`, `or`, and `not` use AutoHotkey v2 truthiness: `false`, `0`, and `""` are false; other values are true. `and` and `or` short-circuit and return operand values.
+- `if`, `if-let`, `when`, `when-let`, `and`, `or`, and `not` use AutoHotkey v2 truthiness: `false`, `0`, and `""` are false; other values are true. `and` and `or` short-circuit and return operand values.
 - `if-error` evaluates its first form and returns it when successful; if that form throws, it evaluates and returns the second form.
 - Use `$` as a unary placeholder shorthand in a form to produce a one-argument function value. For example, `(+ $ 10)` is equivalent to `(func (x) (+ $x 10))`. Nested access is also supported: `$.foo.bar` is equivalent to `$x.foo.bar` inside the generated unary function. This shorthand can be passed to higher-order operators like `map` and `filter`. Exactly one placeholder is allowed in shorthand forms.
 - `Eval(sourceOrExpression, env)` accepts Lisp source text or a nested expression array, plus an optional `Map` or native object environment. In expression arrays, each non-empty array is a form: its first string is the operator and subsequent strings are literal values; nested arrays are nested forms. A one-element string array is parsed as Lisp source, including when nested in another expression array. A `cond` clause may also be provided as a Lisp source string beginning with `(`. Maps and objects can be nested in the environment and passed through to results.
@@ -59,10 +59,12 @@ optional_symbol= "$", "?", bare_symbol ;
 bare_symbol    = atom ;
 
 if_form        = "(", "if", expr, expr, expr, ")" ;
+if_let_form    = "(", "if-let", "(", binding_name, expr, ")", expr, expr, ")" ;
 if_error_form  = "(", "if-error", expr, expr, ")" ;
 cond_form      = "(", "cond", cond_clause, { cond_clause }, ")" ;
 cond_clause    = "(", expr, { expr }, ")" ;
 when_form      = "(", "when", expr, expr, { expr }, ")" ;
+when_let_form  = "(", "when-let", "(", binding_name, expr, ")", { expr }, ")" ;
 do_form        = "(", "do", { expr }, ")" ;
 
 let_form       = "(", "let", binding_list, { expr }, ")" ;
@@ -125,9 +127,11 @@ EOF            = TOKEN_EOF ;
 | `(or a b ...)` | Short-circuits and returns operand values. A missing variable is treated as absent so a later operand can serve as its fallback. A missing variable with no later operand raises an error. |
 | `(not a)` | Performs boolean negation. |
 | `(if test then else)` | Conditional expression. Any expression is valid as the test; `nil` and numeric `0` are false. Only the selected branch is evaluated. |
+| `(if-let (name value) then else)` | Evaluates `value` once, and if truthy evaluates `then` with `name` bound to that value in a local scope; otherwise evaluates `else`. |
 | `(if-error primary fallback)` | Evaluates `primary` and returns it on success; if evaluating `primary` throws, evaluates and returns `fallback`. |
 | `(cond (test body ...) ...)` | Evaluates clauses in order and runs the body of the first truthy test. A `t` clause can serve as the fallback; returns `nil` when no clause matches. A test-only matching clause returns the test value. |
 | `(when test body ...)` | Evaluates body expressions in order only when the test is true; returns the last result, or `nil` when false or with no body. |
+| `(when-let (name value) body ...)` | Evaluates `value` once, and when truthy evaluates body expressions with `name` bound in a local scope. Returns `nil` when the value is falsey or with no body. |
 | `(do expression ...)` | Evaluates expressions in order and returns the last result, or `nil` when empty. |
 | `(let (name value ...) body ...)` | Evaluates alternating names and values in the outer environment, then evaluates the body in a local scope containing those bindings. Local names shadow outer values; returns `nil` with no body. |
 | `(let* (name value ...) body ...)` | Evaluates bindings sequentially, so each value can use earlier bindings; evaluates the body in a local scope. Repeated names shadow earlier bindings. |
@@ -246,6 +250,17 @@ Use `let*` instead when later initializers depend on earlier bindings:
 
 Like nested `let` forms, each initializer runs in the scope of the preceding bindings. The first initializer runs in the outer environment; the body and later initializers use local scopes. Repeated names are allowed and shadow earlier bindings.
 
+Use `if-let` and `when-let` for one-time conditional bindings:
+
+```lisp
+(if-let (name $?user.name)
+  (concat "Hello, " $name)
+  "Hello, guest")
+
+(when-let (token $?session.token)
+  (set (auth-header (concat "Bearer " $token))))
+```
+
 Use `or` to look up an environment variable or nested path and optionally supply a fallback. The fallback is one expression:
 
 ```lisp
@@ -308,7 +323,7 @@ Errors raised during custom operator registration or invocation are typed as `Op
 
 ## Implementation
 
-`Eval` and `CleanCache` are the public methods exposed by an `Interpreter` instance. Its parser, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `if-error`, `cond`, `when`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Interpreter failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
+`Eval` and `CleanCache` are the public methods exposed by an `Interpreter` instance. Its parser, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `if-let`, `if-error`, `cond`, `when`, `when-let`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Interpreter failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
 
 ## Benchmarking
 

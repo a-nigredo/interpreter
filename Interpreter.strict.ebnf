@@ -16,6 +16,10 @@ expr            = form
 
 form            = "(", { expr }, ")" ;
 
+if_form         = "(", "if", expr, expr, expr, ")" ;
+if_let_form     = "(", "if-let", "(", bare_symbol, expr, ")", expr, expr, ")" ;
+when_let_form   = "(", "when-let", "(", bare_symbol, expr, ")", { expr }, ")" ;
+
 scalar          = number
                 | string
                 | "t"
