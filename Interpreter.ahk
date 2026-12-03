@@ -101,6 +101,7 @@ class Interpreter {
     static _OperatorConcat := "concat"
     static _OperatorJoin := "join"
     static _OperatorArray := "array"
+    static _OperatorDict := "dict"
     static _OperatorLength := "length"
     static _OperatorMatch := "match?"
     static _OperatorSubstr := "substr"
@@ -188,6 +189,7 @@ class Interpreter {
             Interpreter._OperatorConcat, _BuiltinConcat,
             Interpreter._OperatorJoin, _BuiltinJoin,
             Interpreter._OperatorArray, _BuiltinArray,
+            Interpreter._OperatorDict, _BuiltinDict,
             Interpreter._OperatorLength, _BuiltinLength,
             Interpreter._OperatorMatch, _BuiltinMatch,
             Interpreter._OperatorSubstr, _BuiltinSubstr,
@@ -1205,6 +1207,20 @@ class Interpreter {
 
         _BuiltinArray(args) {
             return args
+        }
+
+        _BuiltinDict(args) {
+            op := Interpreter._OperatorDict
+            if (Mod(args.Length, 2) != 0)
+                throw EvaluationError(op " expects alternating key and value arguments")
+            result := Map()
+            index := 1
+            while (index <= args.Length) {
+                key := _RequireString(args[index], op, "key")
+                result[key] := args[index + 1]
+                index += 2
+            }
+            return result
         }
 
 

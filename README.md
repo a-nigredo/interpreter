@@ -22,7 +22,7 @@ lisp.Eval(["+", 1, ["*", 2, 3]]) ; 7, evaluates the array directly
 
 - Forms use Lisp syntax with parentheses: `(+ 1 2)`.
 - A form's evaluated operator must be a string naming a registered operator; a number or other value in operator position is not callable.
-- Source syntax can construct arrays with the `array` operator; map literals are not supported. Pass other collections through the environment and read them with `get`, `length`, `contains?`, `same-array?`, `same-elements?`, `subset?`, or `in?`.
+- Source syntax can construct arrays with `array` and maps with `dict`; map literals are still not supported. Use `get`, `length`, `contains?`, `same-array?`, `same-elements?`, `subset?`, or `in?` to read collections.
 - Predicate operators use the `?` suffix (`number?`, `array?`, `match?`, `contains?`, `starts-with?`, `ends-with?`, `same-array?`, `same-elements?`, `subset?`, `in?`).
 - Each interpreter caches parsed forms for up to 256 distinct source expressions by default. Configure the limit with the constructor argument, such as `Interpreter(64)`; `0` disables caching. Repeated calls reuse parsed syntax but always reevaluate against the current environment.
 - Call `lisp.CleanCache()` to clear cached parsed expressions for an interpreter instance; it returns the number of cached entries removed.
@@ -136,6 +136,7 @@ EOF            = TOKEN_EOF ;
 | `(concat a b ...)` | Concatenates values as strings. |
 | `(join separator value ...)` | Joins values as strings using the required string separator. With no values, returns an empty string. |
 | `(array value ...)` | Creates an array from the evaluated values. With no values, returns an empty array. |
+| `(dict key value ...)` | Creates a map from alternating string keys and evaluated values. With no values, returns an empty map. Later duplicate keys overwrite earlier ones. |
 | `(match? text regex)` | Returns true when the regular expression matches the text (`RegExMatch`). |
 | `(strip-prefix text prefix)` | Removes a matching prefix; otherwise returns the original string. |
 | `(strip-suffix text suffix)` | Removes a matching suffix; otherwise returns the original string. |
