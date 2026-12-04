@@ -366,7 +366,7 @@ function formatLispCode(code) {
     }
 
     const tok = tokens[pos];
-    if (tok.type === "lparen") {
+    if (tok.type === "punct" && tok.value === "(") {
       pos++;
       const items = [];
       while (pos < tokens.length) {
@@ -375,7 +375,7 @@ function formatLispCode(code) {
           if (innerComments.length) items.push({ type: "comments_only", leadingComments: innerComments });
           break;
         }
-        if (tokens[pos].type === "rparen") {
+        if (tokens[pos].type === "punct" && tokens[pos].value === ")") {
           pos++;
           if (innerComments.length) items.push({ type: "comments_only", leadingComments: innerComments });
           break;
@@ -390,7 +390,7 @@ function formatLispCode(code) {
       return { type: "list", items, leadingComments, trailingComment };
     }
 
-    if (tok.type === "rparen") {
+    if (tok.type === "punct" && tok.value === ")") {
       pos++;
       return { type: "atom", text: ")", leadingComments, trailingComment: consumeTrailingInlineComment() };
     }
@@ -398,7 +398,7 @@ function formatLispCode(code) {
     let text = tok.value;
     pos++;
     if (tok.type === "sym_prefix" || tok.type === "opt_prefix") {
-      while (pos < tokens.length && (tokens[pos].type === "atom" || tokens[pos].type === "number" || tokens[pos].type === "bool" || tokens[pos].type === "dot")) {
+      while (pos < tokens.length && (tokens[pos].type === "atom" || tokens[pos].type === "number" || tokens[pos].type === "dot")) {
         text += tokens[pos].value;
         pos++;
       }
@@ -449,16 +449,18 @@ function formatLispCode(code) {
       return lines.join("\n");
     }
 
+    const head = node.items[0];
+    const headText = head && head.type === "atom" ? head.text : null;
+    const forceMultilineHeads = new Set(["let", "let*", "cond", "do", "func", "set", "when", "when-let", "if-let"]);
+
     if (!hasComments(node)) {
       const flat = renderInline(node);
-      if (indent + flat.length <= 100) {
+      const allowSingleLine = !(headText && forceMultilineHeads.has(headText));
+      if (allowSingleLine && indent + flat.length <= 100) {
         lines.push(pad + flat + suffix);
         return lines.join("\n");
       }
     }
-
-    const head = node.items[0];
-    const headText = head && head.type === "atom" ? head.text : null;
 
     if (headText === "if" && node.items.length === 4 && !hasComments(node)) {
       const flatIf = renderInline(node);
@@ -468,6 +470,42 @@ function formatLispCode(code) {
 
     if (node.items.length === 0) {
       lines.push(pad + "()" + suffix);
+      return lines.join("\n");
+    }
+
+    // Popular Lisp-style: show let/let* bindings as aligned name/value pairs.
+    if ((headText === "let" || headText === "let*")
+      && node.items.length >= 2
+      && node.items[1].type === "list"
+      && !hasComments(node.items[1])) {
+      const bindings = node.items[1].items;
+      const prefix = pad + "(" + headText + " (";
+      const alignPad = " ".repeat(prefix.length);
+
+      if (bindings.length === 0) {
+        lines.push(prefix + ")");
+      } else {
+        for (let i = 0; i < bindings.length; i += 2) {
+          const nameText = renderInline(bindings[i]);
+          const valueText = i + 1 < bindings.length ? renderInline(bindings[i + 1]) : "";
+          const pairText = valueText ? nameText + " " + valueText : nameText;
+          if (i === 0) lines.push(prefix + pairText);
+          else lines.push(alignPad + pairText);
+        }
+        lines[lines.length - 1] += ")";
+      }
+
+      if (node.items.length === 2) {
+        lines[lines.length - 1] += ")" + suffix;
+        return lines.join("\n");
+      }
+
+      const bodyIndent = indent + 2;
+      for (let i = 2; i < node.items.length; i++) {
+        const bodyStr = renderNode(node.items[i], bodyIndent);
+        if (i === node.items.length - 1) lines.push(bodyStr + ")" + suffix);
+        else lines.push(bodyStr);
+      }
       return lines.join("\n");
     }
 
@@ -590,7 +628,7 @@ function updateEditor() {
   let activeParenIdx = -1;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
-    if ((t.type === "lparen" || t.type === "rparen") && (cursor === t.start || cursor === t.end)) {
+    if (t.type === "punct" && (t.value === "(" || t.value === ")") && (cursor === t.start || cursor === t.end)) {
       activeParenIdx = i;
       break;
     }
@@ -603,7 +641,7 @@ function updateEditor() {
     const safe = escapeHtml(tok.value);
     if (tok.type === "whitespace") {
       html += safe;
-    } else if (tok.type === "lparen" || tok.type === "rparen") {
+    } else if (tok.type === "punct") {
       let cls = "tok-paren";
       if (unmatchedParens.has(idx)) cls += " tok-paren-err";
       else if (idx === activeParenIdx || idx === matchedPairIdx) cls += " tok-paren-match";
