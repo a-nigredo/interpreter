@@ -51,6 +51,7 @@ class SyntaxForm {
 }
 
 class Parser {
+    static NumberPattern := "^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$"
     static TrueLiteral := "t"
     static NilLiteral := "nil"
     static FormOr := "or"
@@ -99,8 +100,10 @@ class Parser {
                             value .= "`r"
                         else if (next = "t")
                             value .= "`t"
+                        else if (next = "``")
+                            value .= "``"
                         else
-                            value .= next
+                            throw ParseError("Invalid escape sequence in string literal", source, i)
                         i += 2
                         continue
                     }
@@ -116,7 +119,7 @@ class Parser {
             start := i
             while (i <= n) {
                 ch := SubStr(source, i, 1)
-                if (Parser._IsWhitespace(ch) || Parser._IsPunctuation(ch))
+                if (Parser._IsWhitespace(ch) || Parser._IsPunctuation(ch) || ch = '"' || ch = "``")
                     break
                 i += 1
             }
@@ -137,7 +140,7 @@ class Parser {
         isScalar := tokens.Length > 0 && (tokens[1].kind = "string"
             || (tokens[1].kind = "atom" && (tokens[1].value = Parser.TrueLiteral
                 || tokens[1].value = Parser.NilLiteral
-                || RegExMatch(tokens[1].value, "^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$"))))
+                    || RegExMatch(tokens[1].value, Parser.NumberPattern))))
 
         if (tokens.Length > 1 && !isScalar && !Parser._IsOpeningParenthesis(tokens[1])) {
             items := []
@@ -192,7 +195,9 @@ class Parser {
     static _ParseAtom(text, position := unset, source := unset) {
         if (SubStr(text, 1, 1) = "$") {
             optional := SubStr(text, 2, 1) = "?"
-            symbol := {symbol: SubStr(text, optional ? 3 : 2)}
+            path := SubStr(text, optional ? 3 : 2)
+            Parser._ValidateSymbolPath(path, optional ? "$?" : "$", position, source)
+            symbol := {symbol: path}
             if IsSet(position) {
                 symbol.position := position
                 symbol.source := source
@@ -207,9 +212,33 @@ class Parser {
             return true
         if (text = Parser.NilLiteral)
             return false
-        if RegExMatch(text, "^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
+        if RegExMatch(text, Parser.NumberPattern)
             return text + 0
         return text
+    }
+
+    static _ValidateSymbolPath(path, prefix, position := unset, source := unset) {
+        errorPosition := IsSet(position) ? position : 1
+        errorSource := IsSet(source) ? source : ""
+        if (prefix = "$" && (path = "" || SubStr(path, 1, 1) = ".")) {
+            if (path = "" || path = ".")
+                return
+            path := SubStr(path, 2)
+        }
+        if (path = "")
+            throw ParseError("Expected symbol path after " prefix, errorSource, errorPosition)
+
+        segments := StrSplit(path, ".")
+        for segment in segments {
+            if (segment = "")
+                throw ParseError("Symbol path contains an empty segment", errorSource, errorPosition)
+            if RegExMatch(segment, Parser.NumberPattern)
+                continue
+            for char in StrSplit(segment) {
+                if (Parser._IsWhitespace(char) || Parser._IsPunctuation(char) || char = '"' || char = "``")
+                    throw ParseError("Invalid symbol path segment: " segment, errorSource, errorPosition)
+            }
+        }
     }
 
     static _IsPunctuation(ch) => InStr("()[]{}", ch) != 0

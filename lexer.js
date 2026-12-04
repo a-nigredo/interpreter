@@ -1,3 +1,5 @@
+const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
 function tokenize(input) {
   const tokens = [];
   let i = 0;
@@ -13,17 +15,10 @@ function tokenize(input) {
       continue;
     }
 
-    // Semicolon comments
-    if (ch === ";") {
-      while (i < input.length && input[i] !== "\n") i++;
-      tokens.push({ type: "comment", value: input.slice(start, i), start, end: i });
-      continue;
-    }
-
-    // Parentheses
-    if (ch === "(" || ch === ")") {
+    // Delimiters
+    if ("()[]{}".includes(ch)) {
       i++;
-      tokens.push({ type: ch === "(" ? "lparen" : "rparen", value: ch, start, end: i });
+      tokens.push({ type: "punct", value: ch, start, end: i });
       continue;
     }
 
@@ -61,8 +56,8 @@ function tokenize(input) {
             i += 2;
           } else {
             badEscape = next ? "`" + next : "`";
-            decoded += c;
-            i++;
+            i += next ? 2 : 1;
+            break;
           }
         } else {
           decoded += c;
@@ -84,7 +79,7 @@ function tokenize(input) {
           value: input.slice(start, i),
           start,
           end: i,
-          errorMsg: `Invalid escape '${badEscape}' in double-quoted string (supported: \`n, \`r, \`t)`
+          errorMsg: "Invalid escape '" + badEscape + "' in double-quoted string (supported: `n, `r, `t, ``)"
         });
       } else {
         tokens.push({
@@ -171,12 +166,14 @@ function tokenize(input) {
 
     while (i < input.length) {
       const c = input[i];
-      if (/[\s();"`;]/.test(c)) break;
+      if (/[\s()\[\]{}"`]/.test(c)) break;
       if (inSymbolPath && c === ".") break;
       if (c === "." && i > start) {
         let back = tokens.length - 1;
         let isSym = false;
-        while (back >= 0 && tokens[back].type !== "whitespace" && tokens[back].type !== "lparen") {
+        while (back >= 0
+          && tokens[back].type !== "whitespace"
+          && !(tokens[back].type === "punct" && tokens[back].value === "(")) {
           if (tokens[back].type === "sym_prefix" || tokens[back].type === "opt_prefix") {
             isSym = true;
             break;
@@ -221,14 +218,14 @@ function parseProgram(tokens) {
   const optPathTokens = new Set();
 
   function skipTrivia() {
-    while (pos < tokens.length && (tokens[pos].type === "whitespace" || tokens[pos].type === "comment")) {
+    while (pos < tokens.length && tokens[pos].type === "whitespace") {
       pos++;
     }
   }
 
   function parseSymbolPath(isOptional) {
     const startTok = tokens[pos];
-    if (!startTok || (startTok.type !== "atom" && startTok.type !== "number" && startTok.type !== "bool")) {
+    if (!startTok || (startTok.type !== "atom" && startTok.type !== "number")) {
       errors.push({ message: "Expected symbol name after " + (isOptional ? "$?" : "$"), token: startTok });
       return null;
     }
@@ -238,7 +235,7 @@ function parseProgram(tokens) {
 
     while (pos < tokens.length) {
       const seg = tokens[pos];
-      if (seg.type !== "atom" && seg.type !== "number" && seg.type !== "bool") break;
+      if (seg.type !== "atom" && seg.type !== "number") break;
       targetSet.add(pos);
       segments.push({
         rule: "path_segment",
@@ -253,7 +250,7 @@ function parseProgram(tokens) {
         targetSet.add(pos);
         pos++;
         const nextSeg = tokens[pos];
-        if (!nextSeg || (nextSeg.type !== "atom" && nextSeg.type !== "number" && nextSeg.type !== "bool")) {
+        if (!nextSeg || (nextSeg.type !== "atom" && nextSeg.type !== "number")) {
           errors.push({ message: "Expected property key or 1-based index after '.'", token: tokens[pos - 1] });
           break;
         }
@@ -284,7 +281,7 @@ function parseProgram(tokens) {
     }
 
     // form = "(", { expr }, ")"
-    if (tok.type === "lparen") {
+    if (tok.type === "punct" && tok.value === "(") {
       const openIdx = pos;
       pos++;
       const children = [];
@@ -297,7 +294,7 @@ function parseProgram(tokens) {
           unmatchedParens.add(openIdx);
           break;
         }
-        if (tokens[pos].type === "rparen") {
+        if (tokens[pos].type === "punct" && tokens[pos].value === ")") {
           const closeIdx = pos;
           parenPairs.set(openIdx, closeIdx);
           parenPairs.set(closeIdx, openIdx);
@@ -319,11 +316,11 @@ function parseProgram(tokens) {
       };
     }
 
-    if (tok.type === "rparen") {
-      errors.push({ message: "Unexpected ')'", token: tok });
+    if (tok.type === "punct") {
+      errors.push({ message: "Unexpected delimiter: " + tok.value, token: tok });
       unmatchedParens.add(pos);
       pos++;
-      return { rule: "error", value: ")", start: tok.start, end: tok.end };
+      return { rule: "error", value: tok.value, start: tok.start, end: tok.end };
     }
 
     // optional_symbol = "$", "?", symbol_path
