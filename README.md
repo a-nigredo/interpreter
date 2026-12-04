@@ -42,6 +42,19 @@ lisp.Eval(["+", 1, ["*", 2, 3]]) ; 7, evaluates the array directly
 
 - `Interpreter.sbnf`: Full SBNF with parser shape plus evaluator-recognized form structure and operator families.
 
+## Standalone lexer/parser
+
+- `Parser.ahk` provides a reusable AutoHotkey v2 tokenizer and parser for the same Lisp-like grammar.
+- `Parser.Tokenize(source)` returns lexer tokens.
+- `Parser.Parse(source)` returns parsed values (`SyntaxForm`, scalars, and `$` symbol objects).
+
+```autohotkey
+#Include Parser.ahk
+
+value := Parser.Parse("$?user.name")
+; value is equivalent to: (or $user.name nil)
+```
+
 ## Operators
 
 | Form | Behavior |

@@ -1,6 +1,8 @@
 ; A small Lisp-like interpreter for AutoHotkey v2.
 ; See README.md for syntax and examples.
 
+#Include Parser.ahk
+
 class EvaluationError extends Error {
     __New(message, expr := unset, cause := unset, location := unset) {
         if IsSet(location) {
@@ -48,16 +50,6 @@ class OperatorInvocationError extends EvaluationError {
 }
 
 class UnknownOperatorError extends OperatorInvocationError {
-}
-
-class SyntaxForm {
-    __New(items, position := unset, source := unset) {
-        this.items := items
-        if IsSet(position)
-            this.position := position
-        if IsSet(source)
-            this.source := source
-    }
 }
 
 class LambdaFunction {
@@ -233,135 +225,7 @@ class Interpreter {
         expressionCacheLimit := cacheSize + 0
         initialContext := _CreateInitialContext()
 
-        _Tokenize(source) {
-            tokens := []
-            i := 1
-            n := StrLen(source)
-            while (i <= n) {
-                ch := SubStr(source, i, 1)
-                if _IsWhitespace(ch) {
-                    i += 1
-                    continue
-                }
-                if _IsPunctuation(ch) {
-                    tokens.Push({kind: "punct", value: ch, start: i})
-                    i += 1
-                    continue
-                }
-                if (ch = '"' || ch = "``") {
-                    stringStart := i
-                    quote := ch
-                    i += 1
-                    value := ""
-                    closed := false
-                    while (i <= n) {
-                        ch := SubStr(source, i, 1)
-                        if (ch = quote) {
-                            if (SubStr(source, i + 1, 1) = quote) {
-                                value .= quote
-                                i += 2
-                                continue
-                            }
-                            i += 1
-                            closed := true
-                            break
-                        }
-                        if (quote != "``" && ch = "``" && i < n) {
-                            next := SubStr(source, i + 1, 1)
-                            if (next = "n")
-                                value .= "`n"
-                            else if (next = "r")
-                                value .= "`r"
-                            else if (next = "t")
-                                value .= "`t"
-                            else
-                                value .= next
-                            i += 2
-                            continue
-                        }
-                        value .= ch
-                        i += 1
-                    }
-                    if !closed
-                        throw EvaluationError("Unterminated string literal", SubStr(source, stringStart), unset,
-                            {position: stringStart, source: source})
-                    tokens.Push({kind: "string", value: value, start: stringStart})
-                    continue
-                }
-                start := i
-                while (i <= n) {
-                    ch := SubStr(source, i, 1)
-                    if (_IsWhitespace(ch) || _IsPunctuation(ch))
-                        break
-                    i += 1
-                }
-                if (i = start)
-                    throw EvaluationError("Unexpected character", SubStr(source, i, 1), unset, {position: i, source: source})
-                tokens.Push({kind: "atom", value: SubStr(source, start, i - start), start: start})
-            }
-            return tokens
-        }
-
-        _ReadExpression(state) {
-            if (state.index > state.tokens.Length) {
-                source := state.HasOwnProp("source") ? state.source : ""
-                throw EvaluationError("Unexpected end of input", unset, unset,
-                    {position: StrLen(source) + 1, source: source})
-            }
-            token := state.tokens[state.index]
-            state.index += 1
-            if (token.kind = "string")
-                return token.value
-            if (token.kind = "atom")
-                return _ParseAtom(token.value, token.start, state.source)
-            if !_IsPunctuationToken(token)
-                throw EvaluationError("Invalid token", token)
-            return _ReadPunctuation(state, token)
-        }
-
-        _ReadSequence(state, closing, openingToken) {
-            items := []
-            while (state.index <= state.tokens.Length) {
-                token := state.tokens[state.index]
-                if _IsPunctuationToken(token, closing) {
-                    state.index += 1
-                    return SyntaxForm(items, openingToken.start, state.source)
-                }
-                items.Push(_ReadExpression(state))
-            }
-            throw EvaluationError("Missing closing delimiter " closing,
-                SyntaxForm(items, openingToken.start, state.source),
-                unset, {position: StrLen(state.source) + 1, source: state.source})
-        }
-
-        _ParseAtom(text, position := unset, source := unset) {
-            if (SubStr(text, 1, 1) = "$") {
-                optional := SubStr(text, 2, 1) = "?"
-                symbol := {symbol: SubStr(text, optional ? 3 : 2)}
-                if IsSet(position) {
-                    symbol.position := position
-                    symbol.source := source
-                }
-                if optional {
-                    items := [Interpreter._FormOr, symbol, false]
-                    return IsSet(position) ? SyntaxForm(items, position, source) : SyntaxForm(items)
-                }
-                return symbol
-            }
-            if (text = Interpreter._TrueLiteral)
-                return true
-            if (text = Interpreter._NilLiteral)
-                return false
-            if RegExMatch(text, "^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
-                return text + 0
-            return text
-        }
-
         _IsPunctuation(ch) => InStr(Interpreter._OpeningParenthesis Interpreter._ClosingParenthesis "[]{}", ch) != 0
-
-        _IsPunctuationToken(token, value := "") => token.kind = "punct" && (value = "" || token.value = value)
-
-        _IsOpeningParenthesis(token) => _IsPunctuationToken(token, Interpreter._OpeningParenthesis)
 
         _IsWhitespace(ch) => ch = " " || ch = "`t" || ch = "`r" || ch = "`n"
 
@@ -393,13 +257,6 @@ class Interpreter {
             return replacedItems
         }
 
-        _ReadPunctuation(state, token) {
-            if _IsOpeningParenthesis(token)
-                return _ReadSequence(state, Interpreter._ClosingParenthesis, token)
-            throw EvaluationError("Unexpected delimiter: " token.value, token.value, unset,
-                {position: token.start, source: state.source})
-        }
-
         EvalInternal(source, env := 0) {
             if !IsObject(env)
                 env := _CreateEnvironment()
@@ -427,7 +284,7 @@ class Interpreter {
                 throw EvaluationError("An expression array must start with an operator string.")
             _ValidateOperatorName(items[1])
             if (SubStr(items[1], 1, 1) = "$")
-                formItems.Push(_ParseAtom(items[1]))
+                formItems.Push(Parser.Parse(items[1]))
             else
                 formItems.Push(items[1])
             index := 2
@@ -522,24 +379,14 @@ class Interpreter {
         }
 
         _Parse(source) {
-            tokens := _Tokenize(source)
-            state := {tokens: tokens, index: 1, source: source}
-            isScalar := tokens.Length > 0 && (tokens[1].kind = "string"
-                || (tokens[1].kind = "atom" && (tokens[1].value = Interpreter._TrueLiteral
-                    || tokens[1].value = Interpreter._NilLiteral
-                    || RegExMatch(tokens[1].value, "^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$"))))
-            if (tokens.Length > 1 && !isScalar && !_IsOpeningParenthesis(tokens[1])) {
-                items := []
-                while (state.index <= state.tokens.Length)
-                    items.Push(_ReadExpression(state))
-                value := SyntaxForm(items, tokens[1].start, source)
-            } else {
-                value := _ReadExpression(state)
+            try {
+                return Parser.Parse(source)
+            } catch ParseError as err {
+                if (err.HasOwnProp("position") && err.HasOwnProp("sourceExpression"))
+                    throw EvaluationError(err.Message, source, err,
+                        {position: err.position, source: err.sourceExpression})
+                throw EvaluationError(err.Message, source, err)
             }
-            if (state.index <= state.tokens.Length)
-                throw EvaluationError("Unexpected input after expression", source, unset,
-                    {position: tokens[state.index].start, source: source})
-            return value
         }
 
         _CacheExpression(source, expression) {
