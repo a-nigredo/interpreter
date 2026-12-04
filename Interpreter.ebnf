@@ -1,9 +1,21 @@
-source          = scalar_only, EOF
-                | form, EOF
-                | implicit_form, EOF
-                ;
+(* ============================================================================
+   Standard Lisp Dialect EBNF Grammar
+   ============================================================================
+   Lexer Terminals:
+     NUMBER : Integer, decimal, or scientific-notation number
+              e.g., 42, -3.14, 1e5, +2.5E-3
+     STRING : Quoted string literal using "..." or `...`:
+              - Double-quoted ("..."): supports `n, `r, `t escapes and "" for literal "
+              - Backtick-quoted (`...`): supports `` for literal ` (raw text otherwise)
+              - Empty string is represented as "" (or ``)
+     ATOM   : Any unquoted sequence of non-delimiter, non-whitespace characters
+              that is not a NUMBER, "t", or "nil", and does not start with "$"
+              or contain "." (dots separate path segments in symbol references).
+              Note: All unquoted non-numeric, non-boolean, non-$-prefixed atoms
+              evaluate as self-evaluating string values (except form heads).
+   ============================================================================ *)
 
-scalar_only     = scalar ;
+source          = ( scalar | form | implicit_form ), EOF ;
 
 implicit_form   = expr, expr, { expr } ;
 
@@ -11,80 +23,23 @@ expr            = form
                 | optional_symbol
                 | symbol_ref
                 | scalar
-                | bare_symbol
+                | ATOM
                 ;
 
 form            = "(", { expr }, ")" ;
 
-scalar          = number
-                | string
-                | true_literal
-                | nil_literal
+scalar          = NUMBER
+                | STRING
+                | "t"
+                | "nil"
                 ;
 
-true_literal    = "t" ;
-nil_literal     = "nil" ;
+(* $-prefixed symbols look up values in the evaluation environment;
+   dotted segments traverse nested maps/objects or 1-based arrays *)
+symbol_ref      = "$", symbol_path ;
 
-symbol_ref      = "$", bare_symbol ;
-optional_symbol = "$", "?", bare_symbol ;
+(* $?name and $?user.name are shorthand for (or $name nil) / (or $user.name nil) *)
+optional_symbol = "$", "?", symbol_path ;
 
-bare_symbol     = atom ;
-
-if_form         = "(", "if", expr, expr, expr, ")" ;
-if_let_form     = "(", "if-let", "(", binding_name, expr, ")", expr, expr, ")" ;
-if_error_form   = "(", "if-error", expr, expr, ")" ;
-cond_form       = "(", "cond", cond_clause, { cond_clause }, ")" ;
-cond_clause     = "(", expr, { expr }, ")" ;
-when_form       = "(", "when", expr, expr, { expr }, ")" ;
-when_let_form   = "(", "when-let", "(", binding_name, expr, ")", { expr }, ")" ;
-do_form         = "(", "do", { expr }, ")" ;
-
-let_form        = "(", "let", binding_list, { expr }, ")" ;
-let_star_form   = "(", "let*", binding_list, { expr }, ")" ;
-binding_list    = "(", { binding_name, expr }, ")" ;
-
-func_form       = "(", "func", parameter_list, expr, { expr }, ")" ;
-parameter_list  = "(", { binding_name }, ")" ;
-
-set_form        = "(", "set", set_pair, { set_pair }, ")" ;
-set_pair        = "(", binding_name, expr, ")" ;
-
-and_form        = "(", "and", { expr }, ")" ;
-or_form         = "(", "or", { expr }, ")" ;
-not_form        = "(", "not", expr, ")" ;
-
-get_form        = "(", "get", expr, expr, ")" ;
-
-binding_name    = symbol_ref
-                | bare_symbol
-                ;
-
-arithmetic_op   = "+" | "-" | "*" | "/" | "%"
-                | "floor" | "ceil" | "round" | "abs" | "sqrt" | "pow"
-                | "min" | "max"
-                ;
-
-datetime_op     = "now" | "date-add" | "date-diff" | "format-date"
-                | "unix-timestamp" | "from-unix-timestamp"
-                ;
-
-comparison_op   = "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">=" ;
-
-string_op       = "concat" | "join" | "length" | "match?" | "substr"
-                | "upper" | "lower" | "trim" | "replace" | "replace-regex"
-                | "starts-with?" | "ends-with?" | "index-of"
-                | "strip-prefix" | "strip-suffix" | "contains?"
-                ;
-
-collection_op   = "array" | "dict" | "map" | "filter" | "reduce" | "distinct"
-                | "in?" | "get" | "same-array?" | "same-elements?" | "subset?"
-                ;
-
-type_op         = "number?" | "integer?" | "float?" | "string?" | "array?" ;
-
-
-atom            = ? atom token from lexer ? ;
-number          = ? number token from lexer ? ;
-string          = ? string token from lexer ? ;
-EOF             = ? end of input ? ;
-
+symbol_path     = path_segment, { ".", path_segment } ;
+path_segment    = ATOM | NUMBER ;
