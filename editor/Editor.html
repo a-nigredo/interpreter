@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Code editor</title>
+<style>
+  :root {
+    --bg: #1e1e2e;
+    --panel: #181825;
+    --panel-alt: #11111b;
+    --border: #313244;
+    --text: #cdd6f4;
+    --muted: #6c7086;
+    --accent: #89b4fa;
+    --paren: #f9e2af;
+    --paren-match: rgba(166, 227, 161, 0.32);
+    --paren-err: rgba(243, 139, 168, 0.45);
+    --head: #cba6f7;
+    --bare-str: #89dceb;
+    --sym-ref: #f5c2e7;
+    --opt-sym: #fab387;
+    --string: #a6e3a1;
+    --number: #fab387;
+    --bool: #f38ba8;
+    --comment: #6c7086;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    height: 44px;
+    padding: 0 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .header-left, .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  h1 {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0 8px 0 0;
+    color: var(--text);
+  }
+
+  .file-badge {
+    font-family: monospace;
+    font-size: 12px;
+    color: #a6adc8;
+    background: var(--panel-alt);
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+
+  button {
+    background: #313244;
+    color: var(--text);
+    border: 1px solid #45475a;
+    border-radius: 5px;
+    padding: 5px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover {
+    background: #45475a;
+    border-color: #585b70;
+  }
+  button.primary {
+    background: #3b4261;
+    border-color: var(--accent);
+    color: #dbeafe;
+  }
+
+  #status {
+    font-family: monospace;
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 4px;
+  }
+  #status.ok { color: #a6e3a1; background: rgba(166, 227, 161, 0.12); }
+  #status.err { color: #f38ba8; background: rgba(243, 139, 168, 0.15); }
+
+  #eval-result {
+    font-family: monospace;
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    max-width: 520px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    color: #a6adc8;
+  }
+  #eval-result.ok {
+    color: #a6e3a1;
+    border-color: rgba(166, 227, 161, 0.45);
+  }
+  #eval-result.err {
+    color: #f38ba8;
+    border-color: rgba(243, 139, 168, 0.45);
+  }
+
+  .workspace {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .eval-panel {
+    display: none;
+    background: var(--panel-alt);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+    gap: 10px;
+    flex-direction: column;
+  }
+  .eval-panel.visible {
+    display: flex;
+  }
+  .eval-grid {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 8px 10px;
+    align-items: start;
+  }
+  .eval-label {
+    font-size: 12px;
+    color: #a6adc8;
+    padding-top: 6px;
+  }
+  .eval-input {
+    width: 100%;
+    min-height: 34px;
+    max-height: 96px;
+    padding: 6px 8px;
+    font-family: "Fira Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    resize: vertical;
+  }
+  .eval-help {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .editor-pane {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    position: relative;
+    background: var(--bg);
+  }
+
+  .gutter {
+    width: 46px;
+    padding: 14px 8px 14px 0;
+    background: var(--panel-alt);
+    border-right: 1px solid var(--border);
+    color: var(--muted);
+    font-family: "Fira Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.55;
+    text-align: right;
+    user-select: none;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .editor-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  #highlight-layer, #code-input {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 14px 16px;
+    font-family: "Fira Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.55;
+    tab-size: 2;
+    white-space: pre;
+    overflow: auto;
+    border: none;
+    outline: none;
+    letter-spacing: 0;
+  }
+
+  #highlight-layer {
+    z-index: 2;
+    pointer-events: none;
+    color: var(--text);
+  }
+
+  #code-input {
+    z-index: 1;
+    background: transparent !important;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: #f5e0dc;
+    resize: none;
+  }
+
+  #code-input::selection {
+    background: rgba(137, 180, 250, 0.3);
+  }
+
+  /* Token Styles */
+  .tok-paren { color: var(--paren); font-weight: 700; }
+  .tok-paren-match { background: var(--paren-match); border-radius: 2px; }
+  .tok-paren-err { background: var(--paren-err); border-radius: 2px; }
+  .tok-head { color: var(--head); font-weight: 600; }
+  .tok-bare-str { color: var(--bare-str); }
+  .tok-sym-ref { color: var(--sym-ref); font-weight: 500; }
+  .tok-opt-sym { color: var(--opt-sym); font-weight: 500; }
+  .tok-dot { color: #94e2d5; font-weight: 700; }
+  .tok-string { color: var(--string); }
+  .tok-number { color: var(--number); }
+  .tok-bool { color: var(--bool); font-weight: 600; }
+  .tok-comment { color: var(--comment); font-style: italic; }
+  .tok-error { color: #f38ba8; text-decoration: wavy underline #f38ba8; }
+
+  /* Sidebar: Parsed syntax tree (Hidden by default) */
+  .sidebar {
+    width: 380px;
+    max-width: 45%;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    flex-shrink: 0;
+  }
+  .sidebar.hidden {
+    display: none;
+  }
+
+  .sidebar-header {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--panel-alt);
+  }
+  .sidebar-header h2 {
+    margin: 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #a6adc8;
+  }
+  .tree-actions {
+    display: flex;
+    gap: 6px;
+  }
+  .tree-actions button {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+
+  #tree-container {
+    flex: 1 1 auto;
+    overflow: auto;
+    padding: 10px 12px;
+    font-family: "Fira Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .tree-node {
+    margin-left: 14px;
+    border-left: 1px dashed #313244;
+    padding-left: 8px;
+  }
+  .tree-node.root {
+    margin-left: 0;
+    border-left: none;
+    padding-left: 0;
+  }
+  .tree-row {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .tree-row:hover {
+    background: rgba(137, 180, 250, 0.1);
+  }
+  .tree-toggle {
+    display: inline-block;
+    width: 12px;
+    color: #9399b2;
+    font-size: 10px;
+    text-align: center;
+  }
+  .tree-rule { color: #89b4fa; font-weight: 600; }
+  .tree-meta { color: #a6adc8; font-size: 11px; }
+  .tree-val { color: #a6e3a1; }
+  .tree-node.collapsed > .tree-children {
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>Code editor</h1>
+    <span id="file-name" class="file-badge">untitled.lisp</span>
+    <button id="btn-new" title="Clear editor">New</button>
+    <button id="btn-open" title="Open file">Open</button>
+    <button id="btn-save" title="Save file">Save</button>
+    <button id="btn-format" class="primary" title="Format code (Ctrl+Shift+F)">Format Code</button>
+    <input type="file" id="file-input" accept=".lisp,.lsp,.el,.scm,.txt" style="display:none" />
+  </div>
+  <div class="header-right">
+    <button id="btn-toggle-eval-panel" title="Show/hide evaluation options">Eval Options</button>
+    <button id="btn-eval" class="primary" title="Evaluate code (Ctrl+Enter)">Evaluate</button>
+    <span id="eval-result">Eval: idle</span>
+    <span id="status" class="ok">Valid</span>
+    <button id="btn-toggle-tree">Show Tree</button>
+  </div>
+</header>
+
+<section id="eval-panel" class="eval-panel">
+  <div class="eval-grid">
+    <label class="eval-label" for="eval-initial-bindings">Global environment</label>
+    <textarea id="eval-initial-bindings" class="eval-input" placeholder='((name "Ada") (count 3))'></textarea>
+
+    <label class="eval-label" for="eval-run-bindings">Evaluation environment</label>
+    <textarea id="eval-run-bindings" class="eval-input" placeholder='((request-id "abc-123"))'></textarea>
+  </div>
+  <div class="eval-help">
+    Bindings use interpreter list syntax: <code>((name value) ...)</code>. Constructor and per-run bindings are merged for each evaluation.
+  </div>
+</section>
+
+<div class="workspace">
+  <div class="editor-pane">
+    <div id="gutter" class="gutter">1</div>
+    <div class="editor-wrap">
+      <pre id="highlight-layer" aria-hidden="true"></pre>
+      <textarea id="code-input" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="sidebar hidden">
+    <div class="sidebar-header">
+      <h2>Parsed syntax tree</h2>
+      <div class="tree-actions">
+        <button id="btn-expand-all">Expand</button>
+        <button id="btn-collapse-all">Collapse</button>
+      </div>
+    </div>
+    <div id="tree-container"></div>
+  </aside>
+</div>
+<script src="lexer.js"></script>
+<script src="formatter.js"></script>
+<script src="editor.js"></script>
+<script>updateEditor();</script>
+</body>
+</html>

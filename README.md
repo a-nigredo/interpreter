@@ -291,6 +291,53 @@ Errors raised during custom operator registration or invocation are typed as `Op
 
 `Eval` and `CleanCache` are the public methods exposed by an `Interpreter` instance. Its parser, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `if-let`, `if-error`, `cond`, `when`, `when-let`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Interpreter failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
 
+## Editor Evaluation Service
+
+`editor/Editor.html` can evaluate code without implementing evaluation logic in JavaScript by calling a local AutoHotkey-backed HTTP service.
+
+Start the service:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Start-EvalServer.ps1
+```
+
+Or start the server and open the editor in one command:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\RunEditor.ps1
+```
+
+By default, `RunEditor.ps1` opens the editor in a dedicated local window host (`mshta`) so it can detect close and stop the server it started.
+
+If you prefer the system default browser instead:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\RunEditor.ps1 -UseDefaultBrowser
+```
+
+When `RunEditor.ps1` starts the eval server itself, it stops that server after the editor host process exits.
+
+The editor uses:
+
+- `POST http://127.0.0.1:8765/eval` with JSON body `{ "code": "(+ 1 2)" }`
+- `GET http://127.0.0.1:8765/health` for health checks
+
+The backend runs `EvalCli.ahk`, which executes `Interpreter().Eval(...)` and returns JSON results/errors.
+
+In the editor:
+
+- Click `Evaluate`, or press `Ctrl+Enter`.
+- Optional: open `Eval Options` and set:
+  - `Constructor bindings`: applied when creating the interpreter for each request.
+  - `Per-run bindings`: merged with constructor bindings for the current evaluation.
+
+Bindings use interpreter list syntax: `((name value) ...)`.
+
+Response shape:
+
+- success: `{ "ok": true, "type": "Integer", "result": 3 }`
+- failure: `{ "ok": false, "message": "...", "position": 12, "line": 1, "column": 12 }`
+
 ## Benchmarking
 
 Run `.\measure-expressions.ps1 -Expression '(> 1 1)'` to measure repeated evaluations of the supplied Lisp expression. Use `-Iterations` and `-Rounds` to adjust the workload. AutoHotkey v2 must be installed or provided with `-AutoHotkeyPath`.
