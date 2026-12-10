@@ -1,0 +1,396 @@
+#Requires AutoHotkey v2.0
+#Include Interpreter.ahk
+
+global gResultsPath := A_Args.Length >= 1 ? A_Args[1] : ""
+
+global gInterpreter := Interpreter()
+
+WriteResult(status, caseName, details := "") {
+    global gResultsPath
+    cleanDetails := StrReplace(StrReplace(details, "`r", " "), "`n", " ")
+    line := status "|" caseName "|" cleanDetails
+    if (gResultsPath != "")
+        FileAppend(line "`n", gResultsPath, "UTF-8-RAW")
+    else
+        OutputDebug(line)
+}
+
+DescribeValue(value) {
+    if (value is Array) {
+        parts := []
+        for item in value
+            parts.Push(DescribeValue(item))
+        return "[" . StrJoin(parts, ", ") . "]"
+    }
+
+    if (value is Map) {
+        parts := []
+        for key, mapValue in value
+            parts.Push(DescribeValue(key) ": " DescribeValue(mapValue))
+        return "{" . StrJoin(parts, ", ") . "}"
+    }
+
+    if IsObject(value)
+        return "<" Type(value) ">"
+
+    if (value is String)
+        return '"' value '"'
+
+    return value
+}
+
+StrJoin(parts, delimiter) {
+    text := ""
+    for index, part in parts {
+        if (index > 1)
+            text .= delimiter
+        text .= part
+    }
+    return text
+}
+
+Lines(lines*) {
+    text := ""
+    for index, line in lines {
+        if (index > 1)
+            text .= "`n"
+        text .= line
+    }
+    return text
+}
+
+ValuesEqual(actual, expected) {
+    if (actual is Array) || (expected is Array) {
+        if !((actual is Array) && (expected is Array))
+            return false
+        if (actual.Length != expected.Length)
+            return false
+        loop actual.Length {
+            if !ValuesEqual(actual[A_Index], expected[A_Index])
+                return false
+        }
+        return true
+    }
+
+    if (actual is Map) || (expected is Map) {
+        if !((actual is Map) && (expected is Map))
+            return false
+        if (actual.Count != expected.Count)
+            return false
+        for key, expectedValue in expected {
+            if !actual.Has(key)
+                return false
+            if !ValuesEqual(actual[key], expectedValue)
+                return false
+        }
+        return true
+    }
+
+    if IsObject(actual) || IsObject(expected)
+        return actual == expected
+
+    if (actual is Number) && (expected is Number)
+        return actual = expected
+
+    if (actual is String) && (expected is String)
+        return actual == expected
+
+    return actual == expected
+}
+
+AssertEval(caseName, source, expected, env := unset) {
+    global gInterpreter
+    try {
+        actual := IsSet(env) ? gInterpreter.Eval(source, env) : gInterpreter.Eval(source)
+        if ValuesEqual(actual, expected) {
+            WriteResult("PASS", caseName, "")
+        } else {
+            WriteResult("FAIL", caseName, "Expected " DescribeValue(expected) ", got " DescribeValue(actual))
+        }
+    } catch as err {
+        WriteResult("FAIL", caseName, "Unexpected error: " err.Message)
+    }
+}
+
+AssertThrows(caseName, source, expectedMessagePart := "", env := unset) {
+    global gInterpreter
+    try {
+        if IsSet(env)
+            gInterpreter.Eval(source, env)
+        else
+            gInterpreter.Eval(source)
+        WriteResult("FAIL", caseName, "Expected an error, but evaluation succeeded")
+    } catch as err {
+        if (expectedMessagePart != "" && !InStr(err.Message, expectedMessagePart))
+            WriteResult("FAIL", caseName, "Error message mismatch: " err.Message)
+        else
+            WriteResult("PASS", caseName, "")
+    }
+}
+
+AssertEval("prefix symbol arithmetic", "+ 1 2 3", 6)
+
+AssertEval("top-level program wraps in do", Lines(
+    "+ 1 2",
+    "+ 3 4"
+), 7)
+
+AssertEval("fn declaration defines callable", Lines(
+    "fn add x y + x y",
+    "add 3 4"
+), 7)
+
+AssertEval("let inline bindings", Lines(
+    "let x = 2, y = 5",
+    "  + x y"
+), 7)
+
+AssertEval("let block bindings", Lines(
+    "let",
+    "  x = 10",
+    "  y = 5",
+    "- x y"
+), 5)
+
+AssertEval("let* sequential bindings", Lines(
+    "let* x = 2, y = + x 3",
+    "  * y 2"
+), 10)
+
+AssertEval("if evaluates else branch", Lines(
+    "if > 3 5",
+    "  `"yes`"",
+    "`"no`""
+), "no")
+
+AssertEval("if evaluates only the selected branch", "if t `"then`" missing-variable", "then")
+
+AssertEval("if indented branches selects then", Lines(
+    "if t",
+    "  ``bar``",
+    "  ``f``"
+), "bar")
+
+AssertEval("if indented branches selects else", Lines(
+    "if nil",
+    "  ``bar``",
+    "  ``f``"
+), "f")
+
+AssertThrows("if requires false branch", Lines(
+    "if t",
+    "  ``bar``"
+), "if requires both a true and false branch")
+
+AssertEval("do behaves like progn", Lines(
+    "do",
+    "  set do-value = 2",
+    "  + $do-value 3"
+), 5)
+
+AssertEval("empty do behaves like empty progn", "do", false)
+
+AssertEval("inline if resolves symbol reference", "if t $foo ``bar``", "ada", Map("foo", "ada"))
+
+AssertEval("set string binding resolves symbol reference", Lines(
+    "set foo = ``ada``",
+    "if t $foo ``bar``"
+), "ada")
+
+AssertEval("when truthy returns last", Lines(
+    "when t",
+    "  + 1 1",
+    "  + 2 3"
+), 5)
+
+AssertEval("when false returns nil", "when nil + 1 1", false)
+
+AssertEval("cond chooses first truthy clause", Lines(
+    "cond",
+    "  > 1 2 => `"bad`"",
+    "  = 2 2 => `"ok`"",
+    "  t => `"fallback`""
+), "ok")
+
+AssertEval("if-let success", Lines(
+    "if-let value = 12",
+    "  + value 1",
+    "0"
+), 13)
+
+AssertEval("if-let failure branch", Lines(
+    "if-let value = nil",
+    "  + value 1",
+    "0"
+), 0)
+
+AssertThrows("if-let accepts one binding", "if-let a = 1, b = 2 + a b", "Expected expression")
+
+AssertEval("when-let success", Lines(
+    "when-let value = 4",
+    "  + value 6"
+), 10)
+
+AssertEval("when-let false returns nil", Lines(
+    "when-let value = nil",
+    "  + value 6"
+), false)
+
+AssertThrows("when-let accepts one binding", "when-let a = 1, b = 2 + a b", "Expected expression")
+
+AssertEval("if-let* sequential binding", Lines(
+    "if-let* a = 2, b = + a 3",
+    "  * b 2"
+), 10)
+
+AssertEval("if-error fallback", Lines(
+    "if-error ignored = get 1 1",
+    "  `"fallback`""
+), "fallback")
+
+AssertEval("if-error returns success value", Lines(
+    "if-error ignored = + 1 2",
+    "  `"fallback`""
+), 3)
+
+AssertEval("if-error* tries next expression", Lines(
+    "if-error* first = get 1 1, second = + 10 5",
+    "  `"fallback`""
+), 15)
+
+envForCollections := Map("items", [1, 2, 3])
+AssertEval("map with lambda arrow", "map items fn x => * x 2", [2, 4, 6], envForCollections)
+AssertEval("map with lambda block", Lines(
+    "map items fn x",
+    "  + x 1"
+), [2, 3, 4], envForCollections)
+AssertEval("placeholder shorthand uses first function argument", "filter items > $ 1", [2, 3], envForCollections)
+AssertEval("placeholder shorthand supports fixed left operand", "map items > 10 $", [true, true, true], envForCollections)
+AssertEval("reduce with lambda arrow", "reduce items fn acc x => + acc x 0", 6, envForCollections)
+
+; Numeric builtins
+AssertEval("subtract binary", "- 10 3", 7)
+AssertEval("subtract unary", "- 7", -7)
+AssertEval("multiply", "* 3 4", 12)
+AssertEval("divide", "/ 12 3", 4)
+AssertEval("modulo", "% 10 3", 1)
+AssertEval("floor", "floor 3.9", 3)
+AssertEval("ceil", "ceil 3.1", 4)
+AssertEval("round default digits", "round 3.6", 4)
+AssertEval("round explicit digits", "round 3.14159 2", 3.14)
+AssertEval("abs", "abs -9", 9)
+AssertEval("sqrt", "sqrt 81", 9)
+AssertEval("pow", "pow 2 5", 32)
+AssertEval("min", "min 5 2 8", 2)
+AssertEval("max", "max 5 2 8", 8)
+
+; Date/time builtins
+AssertEval("date-add days", "date-add `"2024-02-28`" 1 `"days`"", "2024-02-29T00:00:00Z")
+AssertEval("date-diff days", "date-diff `"2024-03-01`" `"2024-02-28`" `"days`"", 2)
+AssertEval("unix-timestamp", "unix-timestamp `"1970-01-02`"", 86400)
+AssertEval("from-unix-timestamp", "from-unix-timestamp 0", "1970-01-01T00:00:00Z")
+AssertEval("format-date", "format-date `"2024-02-29T13:04:05Z`" `"yyyy-MM-dd`"", "2024-02-29")
+AssertEval("now explicit zero-arg marker", "match? @now `"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`"", true)
+AssertThrows("now without marker remains variable lookup", "now", "Variable is not present: now")
+AssertThrows("empty marker is invalid", "@", "Invalid zero-argument call marker")
+
+; Comparison and equality builtins
+AssertEval("equal", "= 5 5", true)
+AssertEval("equal alias", "== 5 5", true)
+AssertEval("not equal", "!= 5 4", true)
+AssertEval("not equal alias", "<> 5 4", true)
+AssertEval("less than", "< 2 3", true)
+AssertEval("less or equal", "<= 3 3", true)
+AssertEval("greater than", "> 5 2", true)
+AssertEval("greater or equal", ">= 5 5", true)
+
+; String/text builtins
+AssertEval("concat", "concat `"hel`" `"lo`"", "hello")
+AssertEval("join", "join `"-`" `"a`" `"b`" `"c`"", "a-b-c")
+AssertEval("split", "split `"a,b,c`" `",`"", ["a", "b", "c"])
+AssertEval("match predicate", "match? `"Ada Lovelace`" `"^Ada`"", true)
+AssertEval("substr", "substr `"abcdef`" 2 3", "bcd")
+AssertEval("upper", "upper `"Ada`"", "ADA")
+AssertEval("lower", "lower `"Ada`"", "ada")
+AssertEval("trim", "trim `"  x  `"", "x")
+AssertEval("replace", "replace `"hello world`" `"world`" `"ahk`"", "hello ahk")
+AssertEval("replace-regex", "replace-regex `"a1b2`" `"1`" `"x`"", "axb2")
+AssertEval("starts-with", "starts-with? `"abcdef`" `"abc`"", true)
+AssertEval("ends-with", "ends-with? `"abcdef`" `"def`"", true)
+AssertEval("index-of", "index-of `"abcdefabc`" `"abc`"", 1)
+AssertEval("last-index-of", "last-index-of `"abcdefabc`" `"abc`"", 7)
+AssertEval("strip-prefix", "strip-prefix `"prefix-value`" `"prefix-`"", "value")
+AssertEval("strip-suffix", "strip-suffix `"value-suffix`" `"-suffix`"", "value")
+
+; Collection and path builtins
+AssertEval("array constructor", "array 1 2 3", [1, 2, 3])
+AssertEval("dict constructor", "dict `"name`" `"Ada`" `"age`" 36", Map("name", "Ada", "age", 36))
+envArrayOps := Map("nums", [9, 8, 7], "dups", [1, 2, 1, 3, 2, 3], "left", [1, [2, 3]], "right", [1, [2, 3]], "bagA", [1, 2, 2, 3], "bagB", [3, 2, 1, 2], "subsetA", [2, 2], "subsetB", [1, 2, 2, 3])
+AssertEval("first array", "first nums", 9, envArrayOps)
+AssertEval("last array", "last nums", 7, envArrayOps)
+AssertEval("length string", "length `"abcd`"", 4)
+AssertEval("length array", "length nums", 3, envArrayOps)
+AssertEval("contains array", "contains? nums 8", true, envArrayOps)
+AssertEval("contains string", "contains? `"abcd`" `"bc`"", true)
+envMapOps := Map("person", Map("name", "Ada", "age", 36))
+AssertEval("contains map key", "contains? person `"age`"", true, envMapOps)
+AssertEval("same-array", "same-array? left right", true, envArrayOps)
+AssertEval("same-elements", "same-elements? bagA bagB", true, envArrayOps)
+AssertEval("subset", "subset? subsetA subsetB", true, envArrayOps)
+AssertEval("in alias", "in? nums 8", true, envArrayOps)
+
+envForGet := Map("user", Map("profile", Map("name", "Ada")), "items", ["tea", "coffee"])
+AssertEval("get map path", "get user `"profile.name`"", "Ada", envForGet)
+AssertEval("get array index", "get items 2", "coffee", envForGet)
+AssertEval("nested symbol path lookup", "$user.profile.name", "Ada", envForGet)
+AssertEval("nested symbol array index lookup", "$items.2", "coffee", envForGet)
+AssertEval("optional nested symbol path missing returns nil", "$?user.profile.nickname", false, envForGet)
+
+; Higher-order builtins
+AssertEval("filter", "filter items fn x => > x 1", [2, 3], envForCollections)
+AssertEval("distinct", "distinct dups", [1, 2, 3], envArrayOps)
+
+envForHigherOrder := Map("items", [10, 20, 30, 40], "nums", [1, 2, 3], "empty", [])
+AssertEval("map with index callback", "map items fn value index => + value index", [11, 22, 33, 44], envForHigherOrder)
+AssertEval("filter with index callback", "filter items fn value index => > index 2", [30, 40], envForHigherOrder)
+AssertEval("reduce without initial", "reduce nums fn acc x => + acc x", 6, envForHigherOrder)
+AssertEval("reduce with 3-arg callback", "reduce nums fn acc x i => concat acc i `"`"", "123", envForHigherOrder)
+AssertEval("distinct empty array", "distinct empty", [], envForHigherOrder)
+
+AssertThrows("reduce empty array without initial", "reduce empty fn acc x => + acc x", "expects a non-empty array", envForHigherOrder)
+AssertThrows("map callback arity error", "map nums fn a b c => a", "callback must accept 1 or 2 parameters", envForHigherOrder)
+AssertThrows("filter callback arity error", "filter nums fn a b c => a", "callback must accept 1 or 2 parameters", envForHigherOrder)
+AssertThrows("reduce callback arity error", "reduce nums fn only => only 0", "callback must accept 2 or 3 parameters", envForHigherOrder)
+AssertThrows("map non-lambda callback", "map nums 5", "expects mapper to be a func value", envForHigherOrder)
+AssertThrows("filter non-lambda callback", "filter nums 5", "expects predicate to be a func value", envForHigherOrder)
+AssertThrows("reduce non-lambda callback", "reduce nums 5 0", "expects reducer to be a func value", envForHigherOrder)
+AssertThrows("distinct non-array argument", "distinct 5", "expects array to be an array")
+
+; Type predicates
+AssertEval("number predicate", "number? 3.5", true)
+AssertEval("integer predicate", "integer? 3", true)
+AssertEval("float predicate", "float? 3.5", true)
+AssertEval("string predicate", "string? `"text`"", true)
+AssertEval("array predicate", "array? nums", true, envArrayOps)
+
+AssertEval("parenthesized operator subexpression", "- (+ 10 5) 3", 12)
+AssertEval("parenthesized named subexpression", "- (get items 2) 1", 19, envForHigherOrder)
+AssertThrows("empty parenthesized expression is rejected", "()", "Parenthesized expression cannot be empty")
+AssertThrows("unclosed parenthesized expression is rejected", "(+ 1 2", "Expected ')' to close parenthesized expression")
+AssertThrows("square delimiters remain rejected", "[+ 1 2]", "Legacy delimiter syntax is not supported")
+AssertEval("variadic parameter collects remaining arguments", Lines(
+    "map items fn first rest ... => length rest"
+), [1, 1, 1], envForCollections)
+AssertEval("named variadic declaration", Lines(
+    "fn count-items first rest ...",
+    "  length rest",
+    "count-items 10 20 30 40"
+), 3)
+AssertThrows("tabs in indentation are rejected", "let`n`tvalue = 1`n+ value 1", "Tabs are not supported for indentation")
+
+
+
+
+
+
+

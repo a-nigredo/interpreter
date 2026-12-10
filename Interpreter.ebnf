@@ -1,0 +1,115 @@
+(* Generic Prefix + Indentation grammar *)
+(* Indentation uses spaces only; tabs are rejected. Parentheses group local
+   expressions; square brackets and braces are rejected. *)
+
+(* The parser requires at least one top-level item. Blank source lines are
+   removed by the lexer before this token grammar is applied. *)
+program = NEWLINE* top_item { top_item_separator top_item } NEWLINE* EOF ;
+top_item_separator = NEWLINE | DEDENT ;
+top_item = declaration | expression ;
+
+declaration = fn_decl ;
+
+(* Expression *)
+
+expression = root_expression ;
+grouped_expression = "(" expression ")" ;
+(* At the root, identifiers and operator symbols may head applications. In an
+   argument position, only operator symbols may start nested applications;
+   identifiers are atoms. This restriction depends on parser context. *)
+root_expression = atom | grouped_expression | root_application | special_form ;
+root_application = application_head { nested_expression } ;
+nested_expression = atom | grouped_expression | nested_application | special_form ;
+nested_application = operator_symbol { nested_expression } ;
+application_head = identifier | operator_symbol ;
+
+special_form = fn_lambda_form |
+   let_form |
+   let_star_form |
+   set_form |
+   if_form |
+   when_form |
+   cond_form |
+   do_form |
+   if_let_form |
+   when_let_form |
+   if_let_star_form |
+   if_error_form |
+   if_error_star_form ;
+
+(* Functions *)
+fn_decl = "fn" identifier params_list block;
+fn_lambda_form = "fn" lambda_params "=>" expression
+                 | "fn" lambda_params block ;
+
+lambda_params = { identifier}  [ variadic_param ] ;
+params_list = { identifier}  [ variadic_param ] ;
+variadic_param = identifier "...";
+
+(* Let Family *)
+let_form = "let" bindings_group block ;
+let_star_form = "let*" bindings_group block ;
+set_form = "set" inline_bindings ;
+
+(* Lisp-style conditional bindings have one name/value pair. Use if-let* for sequential bindings. *)
+if_let_form = "if-let" binding block ;
+when_let_form = "when-let" binding block ;
+if_let_star_form = "if-let*" bindings_group block ;
+
+bindings_group = inline_bindings | block_bindings ;
+inline_bindings = binding { "," binding } ;
+block_bindings = NEWLINE INDENT binding_line { NEWLINE binding_line } DEDENT ;
+binding_line = binding ;
+binding = identifier "=" expression ;
+
+(* Error-Binding Family *)
+if_error_form = "if-error" binding block ;
+if_error_star_form = "if-error*" error_binding_group block ;
+
+error_binding_group = inline_error_bindings | block_error_bindings ;
+inline_error_bindings = error_binding { "," error_binding } ;
+block_error_bindings = NEWLINE INDENT error_binding_line { NEWLINE error_binding_line } DEDENT ;
+error_binding_line = error_binding ;
+error_binding = identifier "=" expression ;
+
+(* Conditionals: evaluate the condition once, then evaluate exactly one branch. *)
+
+if_form = "if" expression if_branch if_branch ;
+(* Inline branches are atoms; indented branches are sequential blocks. The
+   parser uses lookahead to distinguish inline and block forms. *)
+if_branch = atom | block ;
+when_form = "when" expression block ;
+cond_form = "cond" NEWLINE INDENT cond_clause { NEWLINE cond_clause } DEDENT ;
+
+cond_clause = expression "=>" block ;
+(* Optional fallback convention: "_" => block *)
+
+(* Sequencing: do is Lisp progn-style sequencing; evaluate each form in order and return the last result. *)
+do_form = "do" [ block ] ;
+
+(* Blocks. A multiline block is non-empty. Blank source lines are removed
+   during lexing, so they do not appear in this token grammar. *)
+block = single_expression_block | multiline_block ;
+single_expression_block = expression ;
+multiline_block = NEWLINE INDENT block_expression { NEWLINE block_expression } DEDENT ;
+block_expression = expression ;
+
+(* Atom / Tokens *)
+atom = zero_arg_call | optional_symbol_ref | symbol_ref | placeholder | identifier | operator_symbol | number | string | boolean ;
+
+zero_arg_call = "@" zero_arg_target ;
+zero_arg_target = identifier | operator_symbol ;
+
+symbol_ref = "$" symbol_path ;
+optional_symbol_ref = "$?" symbol_path ;
+placeholder = "$" [ "." path_segment { "." path_segment } ] ;
+symbol_path = path_segment { "." path_segment } ;
+path_segment = IDENT | NUMBER ;
+
+identifier = IDENT - KEYWORD ;
+operator_symbol = SYMBOL ;
+number = NUMBER ;
+string = STRING ;
+boolean = "t" | "nil" ;
+
+KEYWORD = "set" | "fn" | "let" | "let*" | "if" | "when" | "cond" | "do" | "if-let" | "when-let" | "if-let*" | "if-error" | "if-error*" ;
