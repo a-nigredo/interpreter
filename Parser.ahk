@@ -406,7 +406,7 @@ class Parser {
     static _ParseTopItem(state) {
         if (Parser._AtKeyword(state, LanguageConstants.KeywordFn) && Parser._CanParseFnDeclaration(state))
             return Parser._ParseFnDeclaration(state)
-        return Parser._ParseExpression(state, true, Map(LanguageConstants.TokenKindNewline, true, LanguageConstants.TokenKindDedent, true, LanguageConstants.TokenKindComma, true))
+        return Parser._ParseExpression(state, true, Map(LanguageConstants.TokenKindNewline, true, LanguageConstants.TokenKindDedent, true, LanguageConstants.TokenKindComma, true), true)
     }
 
     static _CanParseFnDeclaration(state) {
@@ -420,7 +420,7 @@ class Parser {
         return !(afterName.kind = LanguageConstants.TokenKindArrow)
     }
 
-    static _ParseExpression(state, isRootContext, stopKinds) {
+    static _ParseExpression(state, isRootContext, stopKinds, allowIndentedApplicationArgs := false) {
         if Parser._At(state, LanguageConstants.TokenKindOpenParen)
             return Parser._ParseGroupedExpression(state)
         if Parser._AtKeyword(state, LanguageConstants.KeywordFn)
@@ -454,7 +454,7 @@ class Parser {
         if Parser._AtKeyword(state, LanguageConstants.FormIfErrorSequential)
             return Parser._ParseIfErrorStar(state)
 
-        return Parser._ParseApplicationOrAtom(state, isRootContext, stopKinds)
+        return Parser._ParseApplicationOrAtom(state, isRootContext, stopKinds, allowIndentedApplicationArgs)
     }
 
     static _ParseGroupedExpression(state) {
@@ -467,7 +467,7 @@ class Parser {
         return expression
     }
 
-    static _ParseApplicationOrAtom(state, isRootContext, stopKinds) {
+    static _ParseApplicationOrAtom(state, isRootContext, stopKinds, allowIndentedApplicationArgs := false) {
         token := Parser._Current(state)
         head := Parser._ParseAtomToken(state)
 
@@ -479,9 +479,20 @@ class Parser {
         while (Parser._CanStartExpression(state) && !Parser._IsStopToken(Parser._Current(state), stopKinds))
             items.Push(Parser._ParseExpression(state, false, stopKinds))
 
+        if (allowIndentedApplicationArgs && Parser._HasIndentedApplicationArguments(state)) {
+            blockArguments := Parser._ParseBlockExpressions(state)
+            for argument in blockArguments
+                items.Push(argument)
+        }
+
         if (items.Length = 1)
             return head
         return SyntaxForm(items, token.start, state.source)
+    }
+
+    static _HasIndentedApplicationArguments(state) {
+        return Parser._At(state, LanguageConstants.TokenKindNewline)
+            && Parser._Peek(state, 1).kind = LanguageConstants.TokenKindIndent
     }
 
     static _CanTokenStartApplication(token, isRootContext) {
@@ -894,7 +905,7 @@ class Parser {
                     state.index += 1
                     continue
                 }
-                expressions.Push(Parser._ParseExpression(state, true, Map(LanguageConstants.TokenKindNewline, true, LanguageConstants.TokenKindDedent, true, LanguageConstants.TokenKindComma, true)))
+                expressions.Push(Parser._ParseExpression(state, true, Map(LanguageConstants.TokenKindNewline, true, LanguageConstants.TokenKindDedent, true, LanguageConstants.TokenKindComma, true), true))
                 if Parser._At(state, LanguageConstants.TokenKindNewline)
                     state.index += 1
                 else if (state.index > 1 && state.tokens[state.index - 1].kind = LanguageConstants.TokenKindDedent)
@@ -910,7 +921,7 @@ class Parser {
             return expressions
         }
 
-        expression := Parser._ParseExpression(state, true, Map(LanguageConstants.TokenKindNewline, true, LanguageConstants.TokenKindDedent, true, LanguageConstants.TokenKindComma, true))
+        expression := Parser._ParseExpression(state, true, Map(LanguageConstants.TokenKindNewline, true, LanguageConstants.TokenKindDedent, true, LanguageConstants.TokenKindComma, true), true)
         return [expression]
     }
 

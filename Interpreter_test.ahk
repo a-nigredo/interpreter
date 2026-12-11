@@ -146,6 +146,28 @@ AssertConstructorEval(caseName, initialBindings, source, expected, customOperato
 
 AssertEval("prefix symbol arithmetic", "+ 1 2 3", 6)
 
+AssertEval("multiline builtin call arguments", Lines(
+    "+",
+    "  1",
+    "  2",
+    "  3"
+), 6)
+
+AssertEval("multiline named fn call arguments", Lines(
+    "fn add-multiline x y + x y",
+    "add-multiline",
+    "  + 1 2",
+    "  + 3 4"
+), 10)
+
+AssertEval("multiline call supports cond as one argument", Lines(
+    "concat",
+    "  ``grade: ``",
+    "  cond",
+    "    > 80 90 => ``A``",
+    "    t => ``B``"
+), "grade: B")
+
 AssertEval("top-level program wraps in do", Lines(
     "+ 1 2",
     "+ 3 4"

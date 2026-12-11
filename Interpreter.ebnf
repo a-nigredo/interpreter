@@ -18,9 +18,13 @@ grouped_expression = "(" expression ")" ;
    argument position, only operator symbols may start nested applications;
    identifiers are atoms. This restriction depends on parser context. *)
 root_expression = atom | grouped_expression | root_application | special_form ;
-root_application = application_head { nested_expression } ;
+(* Application calls can provide inline arguments and/or an indented argument
+   block where each line is exactly one argument expression. *)
+root_application = application_head { nested_expression } [ application_arguments_block ] ;
 nested_expression = atom | grouped_expression | nested_application | special_form ;
-nested_application = operator_symbol { nested_expression } ;
+nested_application = operator_symbol { nested_expression } [ application_arguments_block ] ;
+application_arguments_block = NEWLINE INDENT argument_line { NEWLINE argument_line } DEDENT ;
+argument_line = expression ;
 (* application_head may be an @-prefixed invocation symbol, which evaluates as
    lambda invocation in the evaluator. *)
 (* Semantic rule: when an unprefixed application_head resolves to a lambda

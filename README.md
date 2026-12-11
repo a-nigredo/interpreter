@@ -18,6 +18,7 @@ interpreter.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 ## Syntax
 
 - Source uses prefix expressions: `+ 1 2`. Parentheses group one local expression, for example `- (unix-timestamp $now) 10`.
+- Application calls can also use an indented argument list: after the call head, each indented line is one argument expression (equivalent to inline arguments).
 - Block forms (`let`, `if`, `when`, `cond`, etc.) use newline + indentation.
 - Tabs are not supported for indentation.
 - Square brackets and braces are not supported. Parentheses are reserved for local expression grouping; indentation/newlines group multiline blocks and sequences, while commas separate bindings only.
