@@ -1,5 +1,5 @@
 // ============================================================================
-// 4. UI RENDERING, BRACKET MATCHING, AUTO-CLOSING & TREE VIEW
+// UI RENDERING, AUTO-CLOSING, EVAL/PARSE, & TREE VIEW
 // ============================================================================
 const textarea = document.getElementById("code-input");
 const highlightLayer = document.getElementById("highlight-layer");
@@ -7,8 +7,6 @@ const gutter = document.getElementById("gutter");
 const statusEl = document.getElementById("status");
 const treeContainer = document.getElementById("tree-container");
 const sidebar = document.getElementById("sidebar");
-const fileNameEl = document.getElementById("file-name");
-const fileInput = document.getElementById("file-input");
 const evalResultEl = document.getElementById("eval-result");
 const evalPanelEl = document.getElementById("eval-panel");
 const globalEnvListEl = document.getElementById("global-env-list");
@@ -23,6 +21,7 @@ const formatEvalModalBtn = document.getElementById("btn-format-eval-modal");
 const copyEvalModalBtn = document.getElementById("btn-copy-eval-modal");
 const evalLoadingOverlayEl = document.getElementById("eval-loading-overlay");
 const evalBtnEl = document.getElementById("btn-eval");
+const parseBtnEl = document.getElementById("btn-parse");
 const formatBtnEl = document.getElementById("btn-format");
 const formatCopyBtnEl = document.getElementById("btn-format-copy");
 const apiBaseUrl = window.location.origin;
@@ -92,11 +91,13 @@ async function copyTextToClipboard(text) {
 function setEvaluationBusy(isBusy) {
     evalLoadingOverlayEl.classList.toggle("hidden", !isBusy);
     evalBtnEl.disabled = isBusy;
+    parseBtnEl.disabled = isBusy;
 }
 
 function setFormatBusy(isBusy) {
     formatBtnEl.disabled = isBusy;
     formatCopyBtnEl.disabled = isBusy;
+    parseBtnEl.disabled = isBusy;
 }
 
 async function formatCodeWithBackend(code) {
@@ -110,6 +111,26 @@ async function formatCodeWithBackend(code) {
         throw new Error(body || `HTTP ${response.status}`);
     }
     return body;
+}
+
+async function parseCodeWithBackend(code) {
+    const response = await fetch(`${apiBaseUrl}/parse`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({code})
+    });
+    const rawBody = await response.text();
+    let payload = null;
+    try {
+        payload = rawBody ? JSON.parse(rawBody) : null;
+    } catch (_err) {
+        payload = null;
+    }
+
+    if (!payload) {
+        throw new Error(rawBody || `HTTP ${response.status}`);
+    }
+    return {payload, status: response.status, rawBody};
 }
 
 async function applyFormattingToEditor() {
@@ -277,6 +298,27 @@ async function evaluateCurrentCode() {
     }
 }
 
+async function validateCurrentCodeParse() {
+    parseBtnEl.disabled = true;
+    try {
+        const {payload, status, rawBody} = await parseCodeWithBackend(textarea.value);
+        if (payload.ok) {
+            renderEvalResult(true, "Parse: valid");
+            setEvalModalContent(rawBody || JSON.stringify(payload, null, 2));
+            return;
+        }
+
+        const message = payload.message || `HTTP ${status}`;
+        renderEvalResult(false, `Parse error: ${message}`);
+        setEvalModalContent(rawBody || JSON.stringify(payload, null, 2));
+    } catch (err) {
+        renderEvalResult(false, `Parse error: ${err.message}`);
+        setEvalModalContent(`Parse request failed:\n${err.message}`);
+    } finally {
+        parseBtnEl.disabled = false;
+    }
+}
+
 function escapeHtml(str) {
     return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -341,9 +383,8 @@ function renderTreeNode(node, isRoot = false) {
 
 function updateEditor() {
     const code = textarea.value;
-    const cursor = textarea.selectionStart;
     const tokens = tokenize(code);
-    const {ast, errors, parenPairs, unmatchedParens, formHeads, symPathTokens, optPathTokens} = parseProgram(tokens);
+    const {ast, errors, formHeads, symPathTokens, optPathTokens} = parseProgram(tokens);
 
     // Update line numbers
     const lineCount = code.split("\n").length;
@@ -392,7 +433,7 @@ function updateEditor() {
     treeContainer.appendChild(renderTreeNode(ast, true));
 }
 
-// Auto-closing & smart bracket/quote editing
+// Auto-closing and smart bracket/quote editing
 const PAIRS = {'"': '"', "`": "`"};
 
 textarea.addEventListener("keydown", async (e) => {
@@ -400,17 +441,24 @@ textarea.addEventListener("keydown", async (e) => {
     const end = textarea.selectionEnd;
     const val = textarea.value;
 
-    // Ctrl+Shift+F format shortcut
+    // Ctrl+Shift+F: format
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         await applyFormattingToEditor();
         return;
     }
 
-    // Ctrl+Enter evaluate shortcut
+    // Ctrl+Enter: evaluate
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         evaluateCurrentCode();
+        return;
+    }
+
+    // Ctrl+Shift+P: parse check
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        validateCurrentCodeParse();
         return;
     }
 
@@ -477,39 +525,14 @@ textarea.addEventListener("keydown", async (e) => {
     }
 });
 
-// Toolbar buttons
+// Toolbar actions
 document.getElementById("btn-new").addEventListener("click", () => {
     textarea.value = "";
-    fileNameEl.textContent = "untitled.expr";
     updateEditor();
     textarea.focus();
 });
 
-document.getElementById("btn-open").addEventListener("click", () => fileInput.click());
-
-fileInput.addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-        textarea.value = ev.target.result;
-        fileNameEl.textContent = file.name;
-        updateEditor();
-    };
-    reader.readAsText(file);
-    fileInput.value = "";
-});
-
-document.getElementById("btn-save").addEventListener("click", () => {
-    const blob = new Blob([textarea.value], {type: "text/plain;charset=utf-8"});
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = fileNameEl.textContent || "untitled.expr";
-    a.click();
-    URL.revokeObjectURL(a.href);
-});
-
-document.getElementById("btn-format").addEventListener("click", async () => {
+formatBtnEl.addEventListener("click", async () => {
     await applyFormattingToEditor();
 });
 
@@ -580,8 +603,12 @@ evalPanelEl.addEventListener("keydown", (e) => {
 ensureAtLeastOneBindingRow(globalEnvListEl);
 ensureAtLeastOneBindingRow(evalEnvListEl);
 
-document.getElementById("btn-eval").addEventListener("click", () => {
+evalBtnEl.addEventListener("click", () => {
     evaluateCurrentCode();
+});
+
+parseBtnEl.addEventListener("click", () => {
+    validateCurrentCodeParse();
 });
 
 evalResultEl.addEventListener("click", () => {

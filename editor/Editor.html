@@ -64,16 +64,6 @@
     color: var(--text);
   }
 
-  .file-badge {
-    font-family: monospace;
-    font-size: 12px;
-    color: #a6adc8;
-    background: var(--panel-alt);
-    padding: 3px 8px;
-    border-radius: 4px;
-    border: 1px solid var(--border);
-  }
-
   button {
     background: #313244;
     color: var(--text);
@@ -484,16 +474,13 @@
 <header>
   <div class="header-left">
     <h1>Code editor</h1>
-    <span id="file-name" class="file-badge">untitled.expr</span>
     <button id="btn-new" title="Clear editor">New</button>
-    <button id="btn-open" title="Open file">Open</button>
-    <button id="btn-save" title="Save file">Save</button>
     <button id="btn-format" class="primary" title="Format code (Ctrl+Shift+F)">Format Code</button>
     <button id="btn-format-copy" title="Format code and copy to clipboard">Format + Copy</button>
-    <input type="file" id="file-input" accept=".lisp,.lsp,.el,.scm,.txt" style="display:none" />
   </div>
   <div class="header-right">
     <button id="btn-toggle-eval-panel" title="Show/hide evaluation options">Eval Options</button>
+    <button id="btn-parse" title="Check if the current source parses">Parse Check</button>
     <button id="btn-eval" class="primary" title="Evaluate code (Ctrl+Enter)">Evaluate</button>
     <span id="eval-result" title="Click to view full response" role="button" tabindex="0">Eval: idle</span>
     <span id="status" class="ok">Valid</span>
@@ -570,6 +557,7 @@
     <div class="loading-text">Waiting for response...</div>
   </div>
 </div>
+
 <script src="lexer.js"></script>
 <script src="editor.js"></script>
 <script>updateEditor();</script>

@@ -277,7 +277,7 @@ class Parser {
                 throw ParseError("Invalid zero-argument call target", source, start)
             if Parser._IsKeyword(target)
                 throw ParseError("Zero-argument call target cannot be a keyword", source, start)
-            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: text, start: start})
+            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: text, raw: text, start: start})
             return
         }
 
@@ -287,36 +287,36 @@ class Parser {
                 if (path = "")
                     throw ParseError("Expected symbol name after $?", source, start)
                 Parser._ValidateSymbolPath(path, source, start, false)
-                tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: "?" path, start: start})
+                tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: "?" path, raw: text, start: start})
                 return
             }
 
             path := SubStr(text, 2)
             if (path = "") {
                 ; Plain "$" is the unary placeholder symbol.
-                tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: "", start: start})
+                tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: "", raw: text, start: start})
                 return
             }
 
             Parser._ValidateSymbolPath(path, source, start, true)
-            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: path, start: start})
+            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: path, raw: text, start: start})
             return
         }
 
         if (text = LanguageConstants.TrueLiteral || text = LanguageConstants.NilLiteral) {
-            tokens.Push({kind: LanguageConstants.TokenKindBoolean, value: text, start: start})
+            tokens.Push({kind: LanguageConstants.TokenKindBoolean, value: text, raw: text, start: start})
             return
         }
 
         if RegExMatch(text, Parser.NumberPattern) {
-            tokens.Push({kind: LanguageConstants.TokenKindNumber, value: text, start: start})
+            tokens.Push({kind: LanguageConstants.TokenKindNumber, value: text, raw: text, start: start})
             return
         }
 
         if Parser._IsKeyword(text)
-            tokens.Push({kind: LanguageConstants.TokenKindKeyword, value: text, start: start})
+            tokens.Push({kind: LanguageConstants.TokenKindKeyword, value: text, raw: text, start: start})
         else
-            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: text, start: start})
+            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: text, raw: text, start: start})
     }
 
     static _ValidateSymbolPath(path, source, start, allowLeadingDot) {
