@@ -160,10 +160,11 @@ AssertThrows("@ cannot invoke named fn operator", Lines(
     "@sum-op 3 4"
 ), "Variable is not present: sum-op")
 AssertThrows("fn declaration cannot override builtin name", "fn concat x y + x y", "Operator already exists as built-in")
-AssertThrows("fn declaration conflicts with existing named function", Lines(
+AssertEval("fn redeclaration is idempotent", Lines(
     "fn add-conflict x y + x y",
-    "fn add-conflict a b - a b"
-), "Named function already exists: add-conflict")
+    "fn add-conflict a b - a b",
+    "add-conflict 3 2"
+), 5)
 AssertThrows("set lambda cannot override builtin name", "set concat = fn x y => + x y", "Cannot override built-in operator name")
 AssertEval("@ marker calls zero-arg lambda", Lines(
     "set make-now = fn => concat `"v`" `"1`"",

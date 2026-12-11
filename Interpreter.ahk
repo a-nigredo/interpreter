@@ -221,6 +221,7 @@ class Interpreter {
         builtinOperators := Map()
         for opName, _ in builtins
             builtinOperators[opName] := true
+        namedFunctionOperators := Map()
         if IsSet(customOperators)
             _RegisterCustomOperators(customOperators)
 
@@ -826,14 +827,20 @@ class Interpreter {
             op := Interpreter._FormDefine
             _RequireCount(items, 3, op)
             name := _GetBindingName(items[2], op)
+            ; Repeated fn declarations with the same name are idempotent and
+            ; skip lambda evaluation/registration after the first definition.
+            if namedFunctionOperators.Has(name)
+                return false
             lambda := _Evaluate(items[3], env)
             if !(lambda is LambdaFunction)
                 throw EvaluationError(op " expects a func value")
-            ; Provide a clearer conflict error for duplicate named fn declarations.
-            if (!builtinOperators.Has(name) && builtins.Has(name))
-                throw EvaluationError("Named function already exists: " name)
+            if builtinOperators.Has(name)
+                throw EvaluationError("Operator already exists as built-in: " name)
+            if builtins.Has(name)
+                throw EvaluationError("Named function conflicts with existing operator: " name)
             callback := (args*) => _InvokeLambda(lambda, args)
             _RegisterOperatorBinding(name, callback)
+            namedFunctionOperators[name] := true
             return false
         }
 
