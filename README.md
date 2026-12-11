@@ -13,7 +13,6 @@ env := Map("name", "Ada", "count", 3)
 
 interpreter.Eval("+ count 1", env) ; 4
 interpreter.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
-interpreter.Eval("@now") ; e.g. "2026-12-10T09:30:01Z"
 ```
 
 ## Syntax
@@ -27,12 +26,15 @@ interpreter.Eval("@now") ; e.g. "2026-12-10T09:30:01Z"
 - Predicate operators use the `?` suffix (`number?`, `array?`, `match?`, `contains?`, `starts-with?`, `ends-with?`, `same-array?`, `same-elements?`, `subset?`, `in?`).
 - Each interpreter caches parsed forms for up to 256 distinct source expressions by default. Configure the limit with the constructor argument, such as `Interpreter(64)`; `0` disables caching. Repeated calls reuse parsed syntax but always reevaluate against the current environment.
 - Call `interpreter.CleanCache()` to clear cached parsed expressions for an interpreter instance; it returns the number of cached entries removed.
-- Constructor signature is `Interpreter(cacheSize := 256, initialBindings := unset, customOperators := unset)`. Pass constructor-time custom operators as a `Map` from symbol name to callable callback.
+- Constructor signature is `Interpreter(cacheSize := 256, initialBindings := unset, customOperators := unset)`. `initialBindings` is optional bootstrap source evaluated once against the constructor's initial context (for example `set` and `fn` declarations). It is source text, not a legacy pair-list format. Pass constructor-time custom operators as a `Map` from symbol name to callable callback.
 - Strings can use double quotes or backticks as delimiters. Backtick escapes in double-quoted strings support `` `n``, `` `r``, and `` `t``; doubled delimiters represent a literal delimiter inside either string form.
 - Atoms include numbers (including decimals and exponents), `t`, `nil`, strings, identifiers, and operator symbols.
 - Identifiers are looked up from the evaluation environment (for example `count`, `user.name`, `items.1`); `$foo.bar.baz` explicitly references a nested symbol path, and `$?foo.bar.baz` performs the same lookup but returns `nil` when the path is missing or falsey.
-- Use `@name` for explicit zero-argument invocation of an operator or function, e.g. `@now`.
-- `@` has no implicit fallback: plain `now` remains environment lookup and throws when missing.
+- Use `@name` to invoke a lambda from the environment, for zero or more arguments (for example `@adder 1 2` or `@clock`).
+- `@` is lambda-only: the target must resolve to a `fn` value.
+- Plain application syntax does not invoke lambda values from variables. Use `@` for lambda value calls.
+- Named `fn` declarations create operator-like functions, called in plain prefix form (for example `add 1 2`).
+- Built-in and custom operators are still called directly in prefix form (for example `+ 1 2`, `concat "a" "b"`).
 - `if`, `if-let`, `if-let-error`, `when`, `when-let`, `and`, `or`, and `not` use AutoHotkey v2 truthiness: `false`, `0`, and `""` are false; other values are true. `and` and `or` short-circuit and return operand values.
 - `if-error` evaluates its first form and returns it when successful; if that form throws, it evaluates and returns the second form.
 - `Eval(sourceOrExpression, env)` accepts source text or a nested expression array, plus an optional `Map` or native object environment.
@@ -72,7 +74,7 @@ value := Parser.Parse("if > count 1 `"ok`" `"no`"")
 | `pow base exponent` | Raises a number to a power. |
 | `min number ...` | Returns the smallest of one or more numbers. |
 | `max number ...` | Returns the largest of one or more numbers. |
-| `@now` | Returns the current UTC date and time. |
+| `@name [arg ...]` | Invokes the lambda bound to `name` with evaluated arguments. |
 | `date-add date amount unit` | Adds an amount of time (or subtracts a negative amount) and returns a UTC date and time. |
 | `date-diff first second unit` | Returns `first - second` in whole units, using AutoHotkey's `DateDiff` rounding. |
 | `format-date date [format]` | Formats a UTC date using AutoHotkey's `FormatTime` format; defaults to the current locale's time and long date. |
@@ -103,6 +105,7 @@ value := Parser.Parse("if > count 1 `"ok`" `"no`"")
 | `do expression ...` | Lisp `progn` equivalent: evaluates expressions strictly in order, returns the last result, and uses `nil` as the result when the body is empty. |
 | `let name = value, ... body ...` | Evaluates binding values in the outer environment, then evaluates the body in a local scope containing those bindings. |
 | `let* name = value, ... body ...` | Evaluates bindings sequentially, so each value can use earlier bindings; evaluates the body in a local scope. |
+| `fn name params => expr` / `fn name params` block | Declares an operator-like named function callable as `name ...`. |
 | `fn params => expr` / `fn params` block | Creates a lexically scoped function value. |
 | `set name = value, ...` or block-style `set` | Evaluates and assigns bindings in order in the current environment. Returns `nil`. |
 | `concat a b ...` | Concatenates values as strings. |
@@ -138,6 +141,19 @@ value := Parser.Parse("if > count 1 `"ok`" `"no`"")
 | `reduce array callback [initial]` | Reduces an array to one value. Callback arity must be 2 (`accumulator, value`) or 3 (`accumulator, value, index`). |
 | `distinct array` | Returns a new array with duplicate items removed, preserving first occurrence order. |
 
+Lambda invocation examples with `@`:
+
+```text
+set clock = fn => "ready"
+@clock ; "ready"
+
+fn add x y + x y
+add 3 4 ; 7
+
+; regular operator calls are unchanged
+concat "a" "b" ; "ab"
+```
+
 `replace-regex` follows AutoHotkey `RegExReplace` semantics, including capture-group references in the replacement string:
 
 ```text
@@ -151,7 +167,6 @@ Date operators accept `YYYY-MM-DD` (midnight UTC), `YYYY-MM-DDTHH:mm:ss[.fractio
 `date-add` preserves the input's fractional digits, including trailing zeros, while adding the amount with AutoHotkey's whole-second `DateAdd` precision. Other date results use `YYYY-MM-DDTHH:mm:ssZ`. `date-diff` accounts for fractions and truncates the difference toward zero to whole seconds, minutes, hours, or days (singular or plural). `unix-timestamp` returns integer seconds since 1970-01-01T00:00:00Z, rounding down to the containing second, including before the epoch; `from-unix-timestamp` accepts integer seconds. `format-date` first normalizes the date to UTC, then applies [AutoHotkey FormatTime](https://www.autohotkey.com/docs/v2/lib/FormatTime.htm) patterns and locale rules. `FormatTime` has no fractional-second token, so the fraction is not included in formatted output.
 
 ```text
-@now                                       ; e.g. "2026-11-27T08:25:25Z"
 unix-timestamp "1970-01-02"             ; 86400
 unix-timestamp "1970-01-01T02:00:00+02:00" ; 0
 from-unix-timestamp -1                  ; "1969-12-31T23:59:59Z"
@@ -216,6 +231,8 @@ concat $greeting "!" ; "Hello, Ada!"
 
 Bindings are evaluated and assigned sequentially, so each value can reference earlier assignments. A supplied Map or plain object is modified in place; without one, assignments last only for the current evaluation. Existing names are overwritten. Assignments made before an error remain in the environment. `let` and function bodies use local copies, so their assignments do not modify the outer environment. Values can be any AutoHotkey value, including nested maps and arrays.
 
+When a `set` binding evaluates to a `fn` value, the binding name cannot be a built-in operator name (for example `concat`, `+`, `if`). Attempting to override a built-in operator with a user-defined function raises an `EvaluationError`.
+
 Style guide for `set`:
 
 - Use inline `set` for one or two short bindings that fit on one line.
@@ -240,7 +257,7 @@ Use `let` for temporary local bindings and `func` for functions that capture the
 
 ```text
 let factor = 3, scale = fn value => * $value $factor
-  scale 7
+  @scale 7
 ```
 
 `let` bindings are written as alternating names and value expressions without a separate pair of parentheses around every binding. Initializers are evaluated in the environment outside the new bindings. Lambda parameters and local bindings are referenced with `$`, just like environment variables.
@@ -286,6 +303,17 @@ Like `or`, this also returns `nil` for falsey values and for lookup errors such 
 
 ## Custom operators
 
+Constructor bootstrap example:
+
+```autohotkey
+#Requires AutoHotkey v2.0
+#Include Interpreter.ahk
+
+interpreter := Interpreter(256, "fn add x y + x y`nset base = 10")
+interpreter.Eval("add base 5") ; 15
+interpreter.Eval(["add", 2, 3]) ; 5
+```
+
 Register custom operators through the constructor:
 
 ```autohotkey
@@ -321,6 +349,7 @@ Validation rules:
 - Operator symbols must be strings.
 - `customOperators` must be a `Map`.
 - Symbols cannot reuse builtin operator names (for example `+`, `if`, `concat`).
+- User-defined function bindings also cannot reuse built-in operator names.
 - Callback values must be callable (function object, closure, or callable object); string callbacks must resolve through `Func(name)`.
 
 Errors raised during custom operator registration or invocation are typed as `OperatorRegistrationError`, `OperatorInvocationError`, or `UnknownOperatorError` (all extend `EvaluationError`).

@@ -135,6 +135,7 @@ class Interpreter {
     static _FormLet := LanguageConstants.FormLet
     static _FormLetSequential := LanguageConstants.FormLetSequential
     static _FormFunc := LanguageConstants.FormFunc
+    static _FormDefine := LanguageConstants.FormDefine
     static _FormSet := LanguageConstants.FormSet
     static _FormAnd := LanguageConstants.FormAnd
     static _FormNot := LanguageConstants.FormNot
@@ -430,18 +431,11 @@ class Interpreter {
             if !IsSet(initialBindings)
                 return context
             if !(initialBindings is String)
-                throw EvaluationError("Initial bindings must be a source string in the form ((name value) ...).")
+                throw EvaluationError("Initial bindings must be a source string.")
             parsed := _GetOrParseExpression(initialBindings)
-            if !(parsed is SyntaxForm)
-                throw EvaluationError("Initial bindings must be a list of binding forms.")
-            for binding in parsed.items {
-                if !(binding is SyntaxForm)
-                    throw EvaluationError("Initial bindings must be a list of binding forms.", binding)
-                if (binding.items.Length != 2)
-                    throw EvaluationError("Initial bindings must contain (name value) pairs.", binding)
-                name := _GetBindingName(binding.items[1], "constructor bindings")
-                context[name] := _Evaluate(binding.items[2], context)
-            }
+            ; Constructor initialBindings is bootstrap source evaluated once,
+            ; so set/fn declarations are the supported initialization model.
+            _Evaluate(parsed, context)
             return context
         }
 
@@ -473,10 +467,13 @@ class Interpreter {
         _EvaluateAtom(expr, env) {
             if _IsSymbol(expr) {
                 if (SubStr(expr.symbol, 1, 1) = "@") {
-                    opName := SubStr(expr.symbol, 2)
-                    if (opName = "")
-                        throw EvaluationError("@ call marker must be followed by an operator name")
-                    return _Apply(opName, [])
+                    targetPath := SubStr(expr.symbol, 2)
+                    if (targetPath = "")
+                        throw EvaluationError("@ call marker must be followed by a lambda name")
+                    target := _ResolveSymbolPath(env, targetPath)
+                    if !(target is LambdaFunction)
+                        throw EvaluationError("@ call target must resolve to a func value")
+                    return _InvokeLambda(target, [])
                 }
                 if (SubStr(expr.symbol, 1, 1) = "?") {
                     path := SubStr(expr.symbol, 2)
@@ -507,13 +504,49 @@ class Interpreter {
                 return LambdaFunction([parameter], [rewritten], _CopyEnvironment(env))
             }
             head := items[1]
+            if _IsSymbol(head) && (SubStr(head.symbol, 1, 1) = "@") {
+                targetPath := SubStr(head.symbol, 2)
+                if (targetPath = "")
+                    throw EvaluationError("@ call marker must be followed by a lambda name")
+                target := _ResolveSymbolPath(env, targetPath)
+                if !(target is LambdaFunction)
+                    throw EvaluationError("@ call target must resolve to a func value")
+                args := []
+                index := 2
+                while (index <= items.Length) {
+                    args.Push(_Evaluate(items[index], env))
+                    index += 1
+                }
+                return _InvokeLambda(target, args)
+            }
+            if (head is String) && (SubStr(head, 1, 1) = "@") {
+                targetPath := SubStr(head, 2)
+                if (targetPath = "")
+                    throw EvaluationError("@ call marker must be followed by a lambda name")
+                target := _ResolveSymbolPath(env, targetPath)
+                if !(target is LambdaFunction)
+                    throw EvaluationError("@ call target must resolve to a func value")
+                args := []
+                index := 2
+                while (index <= items.Length) {
+                    args.Push(_Evaluate(items[index], env))
+                    index += 1
+                }
+                return _InvokeLambda(target, args)
+            }
             if _IsSymbol(head) {
                 try op := _Lookup(env, head.symbol)
                 catch EvaluationError
                     op := head.symbol
+            } else if (head is String) {
+                op := head
             } else
                 op := _Evaluate(head, env)
+            if (op is LambdaFunction)
+                throw EvaluationError("Lambda values must be invoked with @")
             isNamedOperator := op is String
+            if (isNamedOperator && op = Interpreter._FormDefine)
+                return _EvaluateDefine(items, env)
             if (isNamedOperator && op = Interpreter._FormIf) {
                 _RequireCount(items, 4, Interpreter._FormIf)
                 condition := _Evaluate(items[2], env)
@@ -761,6 +794,21 @@ class Interpreter {
             return LambdaFunction(parameters, body, _CopyEnvironment(env), variadic)
         }
 
+        _EvaluateDefine(items, env) {
+            op := Interpreter._FormDefine
+            _RequireCount(items, 3, op)
+            name := _GetBindingName(items[2], op)
+            lambda := _Evaluate(items[3], env)
+            if !(lambda is LambdaFunction)
+                throw EvaluationError(op " expects a func value")
+            ; Provide a clearer conflict error for duplicate named fn declarations.
+            if (!builtinOperators.Has(name) && builtins.Has(name))
+                throw EvaluationError("Named function already exists: " name)
+            callback := (args*) => _InvokeLambda(lambda, args)
+            _RegisterOperatorBinding(name, callback)
+            return false
+        }
+
         _GetBindingName(nameExpr, op) {
             if _IsSymbol(nameExpr)
                 name := nameExpr.symbol
@@ -814,6 +862,8 @@ class Interpreter {
                 name := _GetBindingName(binding.items[1], Interpreter._FormSet)
 
                 value := _Evaluate(binding.items[2], env)
+                if (value is LambdaFunction && builtinOperators.Has(name))
+                    throw EvaluationError("Cannot override built-in operator name: " name)
                 if (env is Map)
                     env[name] := value
                 else

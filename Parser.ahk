@@ -488,9 +488,7 @@ class Parser {
         for expression in body
             lambdaItems.Push(expression)
         lambdaForm := SyntaxForm(lambdaItems, fnToken.start, state.source)
-
-        binding := SyntaxForm([nameToken.value, lambdaForm], nameToken.start, state.source)
-        return SyntaxForm([LanguageConstants.FormSet, binding], fnToken.start, state.source)
+        return SyntaxForm([LanguageConstants.FormDefine, nameToken.value, lambdaForm], fnToken.start, state.source)
     }
 
     static _ParseFnLambda(state) {

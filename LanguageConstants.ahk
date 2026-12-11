@@ -55,6 +55,7 @@ class LanguageConstants {
     static FormLet := "let"
     static FormLetSequential := "let*"
     static FormFunc := "func"
+    static FormDefine := "__define-fn"
     static FormSet := "set"
     static FormAnd := "and"
     static FormNot := "not"

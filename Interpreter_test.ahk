@@ -128,6 +128,22 @@ AssertThrows(caseName, source, expectedMessagePart := "", env := unset) {
     }
 }
 
+AssertConstructorEval(caseName, initialBindings, source, expected, customOperators := unset) {
+    try {
+        if IsSet(customOperators)
+            engine := Interpreter(256, initialBindings, customOperators)
+        else
+            engine := Interpreter(256, initialBindings)
+        actual := engine.Eval(source)
+        if ValuesEqual(actual, expected)
+            WriteResult("PASS", caseName, "")
+        else
+            WriteResult("FAIL", caseName, "Expected " DescribeValue(expected) ", got " DescribeValue(actual))
+    } catch as err {
+        WriteResult("FAIL", caseName, "Unexpected error: " err.Message)
+    }
+}
+
 AssertEval("prefix symbol arithmetic", "+ 1 2 3", 6)
 
 AssertEval("top-level program wraps in do", Lines(
@@ -139,6 +155,41 @@ AssertEval("fn declaration defines callable", Lines(
     "fn add x y + x y",
     "add 3 4"
 ), 7)
+AssertThrows("@ cannot invoke named fn operator", Lines(
+    "fn sum-op x y + x y",
+    "@sum-op 3 4"
+), "Variable is not present: sum-op")
+AssertThrows("fn declaration cannot override builtin name", "fn concat x y + x y", "Operator already exists as built-in")
+AssertThrows("fn declaration conflicts with existing named function", Lines(
+    "fn add-conflict x y + x y",
+    "fn add-conflict a b - a b"
+), "Named function already exists: add-conflict")
+AssertThrows("set lambda cannot override builtin name", "set concat = fn x y => + x y", "Cannot override built-in operator name")
+AssertEval("@ marker calls zero-arg lambda", Lines(
+    "set make-now = fn => concat `"v`" `"1`"",
+    "@make-now"
+), "v1")
+AssertEval("@ marker passes arguments to lambda", Lines(
+    "set add = fn x y => + x y",
+    "@add 3 4"
+), 7)
+AssertThrows("@ marker rejects non-lambda target", Lines(
+    "set value = 42",
+    "@value"
+), "@ call target must resolve to a func value")
+
+envForArrayCall := Map()
+AssertEval("fn declaration registers operator", "fn add-array x y + x y", false, envForArrayCall)
+AssertEval("expression array invokes named fn operator", ["add-array", 3, 4], 7, envForArrayCall)
+AssertThrows("expression array @ cannot invoke named fn operator", ["@add-array", 3, 4], "Variable is not present: add-array", envForArrayCall)
+AssertEval("expression array still dispatches builtin operators", ["+", 1, 2], 3)
+
+AssertConstructorEval("constructor initial bindings supports set bootstrap", "set base = 10, step = 2", "+ base step", 12)
+AssertConstructorEval("constructor initial bindings supports fn declaration", Lines(
+    "fn add x y + x y",
+    "set base = 4"
+), "add base 3", 7)
+AssertConstructorEval("constructor fn available to expression arrays", "fn add x y + x y", ["add", 2, 5], 7)
 
 AssertEval("let inline bindings", Lines(
     "let x = 2, y = 5",
@@ -340,7 +391,6 @@ AssertEval("date-diff days", "date-diff `"2024-03-01`" `"2024-02-28`" `"days`"",
 AssertEval("unix-timestamp", "unix-timestamp `"1970-01-02`"", 86400)
 AssertEval("from-unix-timestamp", "from-unix-timestamp 0", "1970-01-01T00:00:00Z")
 AssertEval("format-date", "format-date `"2024-02-29T13:04:05Z`" `"yyyy-MM-dd`"", "2024-02-29")
-AssertEval("now explicit zero-arg marker", "match? @now `"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`"", true)
 AssertThrows("now without marker remains variable lookup", "now", "Variable is not present: now")
 AssertThrows("empty marker is invalid", "@", "Invalid zero-argument call marker")
 

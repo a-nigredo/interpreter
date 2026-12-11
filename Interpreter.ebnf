@@ -21,6 +21,10 @@ root_expression = atom | grouped_expression | root_application | special_form ;
 root_application = application_head { nested_expression } ;
 nested_expression = atom | grouped_expression | nested_application | special_form ;
 nested_application = operator_symbol { nested_expression } ;
+(* application_head may be an @-prefixed operator symbol, which evaluates as
+   lambda invocation in the evaluator. *)
+(* Semantic rule: when an unprefixed application_head resolves to a lambda
+   value, evaluation fails; lambda calls must use @-prefixed invocation. *)
 application_head = identifier | operator_symbol ;
 
 special_form = fn_lambda_form |
@@ -40,6 +44,8 @@ special_form = fn_lambda_form |
    if_error_star_form ;
 
 (* Functions *)
+(* Named fn declarations define operator-like functions callable by name in
+   prefix position. *)
 fn_decl = "fn" identifier params_list block;
 fn_lambda_form = "fn" lambda_params "=>" expression
                  | "fn" lambda_params block ;
@@ -99,10 +105,13 @@ multiline_block = NEWLINE INDENT block_expression { NEWLINE block_expression } D
 block_expression = expression ;
 
 (* Atom / Tokens *)
-atom = zero_arg_call | optional_symbol_ref | symbol_ref | placeholder | identifier | operator_symbol | number | string | boolean ;
+atom = lambda_invoke_atom | optional_symbol_ref | symbol_ref | placeholder | identifier | operator_symbol | number | string | boolean ;
 
-zero_arg_call = "@" zero_arg_target ;
-zero_arg_target = identifier | operator_symbol ;
+(* @ invokes only lambda values resolved from the environment. *)
+lambda_invoke_atom = "@" symbol_path ;
+
+(* Lambda invocation with arguments is parsed as an application whose head is
+   an operator symbol token starting with "@" (for example "@add"). *)
 
 symbol_ref = "$" symbol_path ;
 optional_symbol_ref = "$?" symbol_path ;
