@@ -197,6 +197,39 @@ AssertEval("set string binding resolves symbol reference", Lines(
     "if t $foo ``bar``"
 ), "ada")
 
+AssertEval("set block bindings", Lines(
+    "do",
+    "  set",
+    "    first = 2",
+    "    second = + first 3",
+    "  * second 2"
+), 10)
+
+AssertEval("set block at root composes with following expression", Lines(
+    "set",
+    "  base = 10",
+    "  offset = + base 5",
+    "+ offset 2"
+), 17)
+
+envForSetBlock := Map()
+AssertEval("set block updates provided environment", Lines(
+    "set",
+    "  name = ``Ada``",
+    "  greeting = concat ``Hello, `` name"
+), false, envForSetBlock)
+AssertEval("set block values are available in same environment", "concat greeting ``!``", "Hello, Ada!", envForSetBlock)
+
+AssertThrows("set block requires indentation", Lines(
+    "set",
+    "+ 1 2"
+), "Expected an indented binding block")
+
+AssertThrows("set block requires binding syntax", Lines(
+    "set",
+    "  broken"
+), "Expected '=' in binding")
+
 AssertEval("when truthy returns last", Lines(
     "when t",
     "  + 1 1",
@@ -242,6 +275,23 @@ AssertEval("if-let* sequential binding", Lines(
     "if-let* a = 2, b = + a 3",
     "  * b 2"
 ), 10)
+
+AssertEval("if-let-error success", Lines(
+    "if-let-error value = + 10 5",
+    "  + value 1",
+    "0"
+), 16)
+
+AssertEval("if-let-error catches binding error and returns else", Lines(
+    "if-let-error value = get 1 1",
+    "  + value 1",
+    "0"
+), 0)
+
+AssertEval("if-let-error* sequentially catches and returns nil", Lines(
+    "if-let-error* a = get 1 1, b = + 2 3",
+    "  + b 4"
+), false)
 
 AssertEval("if-error fallback", Lines(
     "if-error ignored = get 1 1",

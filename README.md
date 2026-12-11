@@ -33,7 +33,7 @@ interpreter.Eval("@now") ; e.g. "2026-12-10T09:30:01Z"
 - Identifiers are looked up from the evaluation environment (for example `count`, `user.name`, `items.1`); `$foo.bar.baz` explicitly references a nested symbol path, and `$?foo.bar.baz` performs the same lookup but returns `nil` when the path is missing or falsey.
 - Use `@name` for explicit zero-argument invocation of an operator or function, e.g. `@now`.
 - `@` has no implicit fallback: plain `now` remains environment lookup and throws when missing.
-- `if`, `if-let`, `when`, `when-let`, `and`, `or`, and `not` use AutoHotkey v2 truthiness: `false`, `0`, and `""` are false; other values are true. `and` and `or` short-circuit and return operand values.
+- `if`, `if-let`, `if-let-error`, `when`, `when-let`, `and`, `or`, and `not` use AutoHotkey v2 truthiness: `false`, `0`, and `""` are false; other values are true. `and` and `or` short-circuit and return operand values.
 - `if-error` evaluates its first form and returns it when successful; if that form throws, it evaluates and returns the second form.
 - `Eval(sourceOrExpression, env)` accepts source text or a nested expression array, plus an optional `Map` or native object environment.
 - Booleans follow AutoHotkey's native representation: `false` is numeric `0`, and `true` is numeric `1`. The interpreter does not preserve a type distinction between booleans and those numbers; use `number?` or `integer?` to inspect them.
@@ -94,6 +94,8 @@ value := Parser.Parse("if > count 1 `"ok`" `"no`"")
 | `not a` | Performs boolean negation. |
 | `if test then else` | Lisp-style conditional requiring a test, a true branch, and a false branch. The test is evaluated once and only the selected branch is evaluated. Inline branches are expressions in the prefix form; in the newline form, the first indented block is the true branch and the second is the false branch. Multiple expressions in either block run sequentially and return that block's last result. |
 | `if-let name = value then else` | Lisp-style one-binding conditional. Evaluates `value` once; if truthy, evaluates the true branch with `name` bound in a local scope; otherwise evaluates the false branch. Use `if-let*` for multiple sequential bindings. |
+| `if-let-error name = value then else` | Same as `if-let`, except errors while evaluating `value` are treated as `nil` and select the false branch. |
+| `if-let-error* name = value, ... body ...` | Sequential `if-let-error` bindings. Each binding is evaluated in order; any falsey value or binding-evaluation error returns `nil` immediately; otherwise evaluates the body in the extended scope. |
 | `if-error primary fallback` | Evaluates `primary` and returns it on success; if evaluating `primary` throws, evaluates and returns `fallback`. |
 | `cond` (indented clauses with `=>`) | Evaluates clauses in order and runs the body of the first truthy test. A `t` clause can serve as the fallback; returns `nil` when no clause matches. A test-only matching clause returns the test value. |
 | `when test body ...` | Lisp-style sequencing conditional. Evaluates all body expressions in order only when the test is true and returns the last result; returns `nil` when false. |
@@ -102,7 +104,7 @@ value := Parser.Parse("if > count 1 `"ok`" `"no`"")
 | `let name = value, ... body ...` | Evaluates binding values in the outer environment, then evaluates the body in a local scope containing those bindings. |
 | `let* name = value, ... body ...` | Evaluates bindings sequentially, so each value can use earlier bindings; evaluates the body in a local scope. |
 | `fn params => expr` / `fn params` block | Creates a lexically scoped function value. |
-| `set name = value, ...` | Evaluates and assigns bindings in order in the current environment. Returns `nil`. |
+| `set name = value, ...` or block-style `set` | Evaluates and assigns bindings in order in the current environment. Returns `nil`. |
 | `concat a b ...` | Concatenates values as strings. |
 | `join separator value ...` | Joins values as strings using the required string separator. With no values, returns an empty string. |
 | `split text separator` | Splits a string using the separator and returns an array of parts. |
@@ -203,7 +205,36 @@ interpreter.Eval("set name = `"Ada`", greeting = concat `"Hello, `" $name", cont
 interpreter.Eval("concat $greeting `"!`"", context) ; "Hello, Ada!"
 ```
 
+Block-style `set` is also supported:
+
+```text
+set
+  name = "Ada"
+  greeting = concat "Hello, " $name
+concat $greeting "!" ; "Hello, Ada!"
+```
+
 Bindings are evaluated and assigned sequentially, so each value can reference earlier assignments. A supplied Map or plain object is modified in place; without one, assignments last only for the current evaluation. Existing names are overwritten. Assignments made before an error remain in the environment. `let` and function bodies use local copies, so their assignments do not modify the outer environment. Values can be any AutoHotkey value, including nested maps and arrays.
+
+Style guide for `set`:
+
+- Use inline `set` for one or two short bindings that fit on one line.
+- Use block-style `set` for three or more bindings, or when any binding value is long.
+- Keep one binding per line in block form to make diffs and reviews easier.
+- Avoid mixing very long inline bindings with short ones in the same statement.
+
+Recommended style examples:
+
+```text
+; Inline: short and easy to scan
+set retries = 3, timeout = 30
+
+; Block: better for longer values and multiple bindings
+set
+  endpoint = concat "https://" $host "/api/v1/items"
+  authHeader = concat "Bearer " $token
+  requestTimeout = + $timeout 10
+```
 
 Use `let` for temporary local bindings and `func` for functions that capture their surrounding values:
 
@@ -296,7 +327,7 @@ Errors raised during custom operator registration or invocation are typed as `Op
 
 ## Implementation
 
-`Eval` and `CleanCache` are the public methods exposed by an `Interpreter` instance. Its parser, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `if-let`, `if-error`, `cond`, `when`, `when-let`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Interpreter failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
+`Eval` and `CleanCache` are the public methods exposed by an `Interpreter` instance. Its parser, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `if-let`, `if-let-error`, `if-error`, `cond`, `when`, `when-let`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Interpreter failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
 
 ## Editor Evaluation Service
 

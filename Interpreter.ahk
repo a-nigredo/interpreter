@@ -126,6 +126,7 @@ class Interpreter {
     static _OperatorArrayType := "array?"
     static _FormIf := LanguageConstants.FormIf
     static _FormIfLet := LanguageConstants.FormIfLet
+    static _FormIfLetError := LanguageConstants.FormIfLetError
     static _FormIfError := LanguageConstants.FormIfError
     static _FormCond := LanguageConstants.FormCond
     static _FormWhen := LanguageConstants.FormWhen
@@ -316,9 +317,10 @@ class Interpreter {
                     index += 1
                     continue
                 }
-                if (items[1] = Interpreter._FormIfLet && index = 2 && item is Array) {
+                if ((items[1] = Interpreter._FormIfLet || items[1] = Interpreter._FormIfLetError)
+                    && index = 2 && item is Array) {
                     if (item.Length != 2)
-                        throw EvaluationError("if-let expression arrays require a [name, value] binding pair.")
+                        throw EvaluationError(items[1] " expression arrays require a [name, value] binding pair.")
                     bindingName := item[1]
                     bindingValue := item[2]
                     if (bindingValue is Array)
@@ -519,6 +521,8 @@ class Interpreter {
             }
             if (isNamedOperator && op = Interpreter._FormIfLet)
                 return _EvaluateIfLet(items, env)
+            if (isNamedOperator && op = Interpreter._FormIfLetError)
+                return _EvaluateIfLetError(items, env)
             if (isNamedOperator && op = Interpreter._FormIfError) {
                 _RequireCount(items, 3, Interpreter._FormIfError)
                 try
@@ -625,6 +629,27 @@ class Interpreter {
 
             name := _GetBindingName(binding.items[1], op)
             value := _Evaluate(binding.items[2], env)
+            if _Truthy(value) {
+                scope := _CopyEnvironment(env)
+                _AddEnvironmentValue(scope, name, value)
+                return _Evaluate(items[3], scope)
+            }
+            return _Evaluate(items[4], env)
+        }
+
+        _EvaluateIfLetError(items, env) {
+            op := Interpreter._FormIfLetError
+            _RequireCount(items, 4, op)
+            binding := items[2]
+            if !(binding is SyntaxForm) || binding.items.Length != 2
+                throw EvaluationError(op " expects a (name value) binding pair")
+
+            name := _GetBindingName(binding.items[1], op)
+            try
+                value := _Evaluate(binding.items[2], env)
+            catch
+                value := false
+
             if _Truthy(value) {
                 scope := _CopyEnvironment(env)
                 _AddEnvironmentValue(scope, name, value)

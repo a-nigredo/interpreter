@@ -411,6 +411,10 @@ class Parser {
             return Parser._ParseWhenLet(state)
         if Parser._AtKeyword(state, LanguageConstants.FormIfLetSequential)
             return Parser._ParseIfLetStar(state)
+        if Parser._AtKeyword(state, LanguageConstants.FormIfLetError)
+            return Parser._ParseIfLetError(state)
+        if Parser._AtKeyword(state, LanguageConstants.FormIfLetErrorSequential)
+            return Parser._ParseIfLetErrorStar(state)
         if Parser._AtKeyword(state, LanguageConstants.FormIfError)
             return Parser._ParseIfError(state)
         if Parser._AtKeyword(state, LanguageConstants.FormIfErrorSequential)
@@ -555,7 +559,7 @@ class Parser {
 
     static _ParseSet(state) {
         keywordToken := Parser._ConsumeKind(state, LanguageConstants.TokenKindKeyword, "Expected set form")
-        bindings := Parser._ParseInlineBindings(state)
+        bindings := Parser._ParseBindingsGroup(state)
         items := [LanguageConstants.FormSet]
         index := 1
         while (index <= bindings.items.Length) {
@@ -781,6 +785,43 @@ class Parser {
         return nestedBody
     }
 
+    static _ParseIfLetError(state) {
+        token := Parser._ConsumeKeyword(state, LanguageConstants.FormIfLetError)
+        parsedBinding := Parser._ParseBinding(state)
+        binding := SyntaxForm([parsedBinding.name, parsedBinding.value], token.start, state.source)
+        thenBlock := Parser._ParseBlockExpressions(state)
+
+        elseBlock := []
+        if (Parser._CanStartExpression(state) && !Parser._At(state, LanguageConstants.TokenKindNewline) && !Parser._At(state, LanguageConstants.TokenKindDedent))
+            elseBlock := Parser._ParseBlockExpressions(state)
+
+        thenExpr := Parser._WrapBlockAsDoIfNeeded(thenBlock)
+        elseExpr := elseBlock.Length > 0 ? Parser._WrapBlockAsDoIfNeeded(elseBlock) : false
+
+        return SyntaxForm([LanguageConstants.FormIfLetError, binding, thenExpr, elseExpr], token.start, state.source)
+    }
+
+    static _ParseIfLetErrorStar(state) {
+        token := Parser._ConsumeKeyword(state, LanguageConstants.FormIfLetErrorSequential)
+        bindings := Parser._ParseBindingsGroup(state)
+        body := Parser._ParseBlockExpressions(state)
+
+        if (bindings.items.Length < 2)
+            throw ParseError("if-let-error* expects at least one binding", state.source, token.start)
+
+        nestedBody := Parser._WrapBlockAsDoIfNeeded(body)
+        index := bindings.items.Length
+        while (index >= 1) {
+            name := bindings.items[index - 1]
+            value := bindings.items[index]
+            binding := SyntaxForm([name, value], token.start, state.source)
+            nestedBody := SyntaxForm([LanguageConstants.FormIfLetError, binding, nestedBody, false], token.start, state.source)
+            index -= 2
+        }
+
+        return nestedBody
+    }
+
     static _ParseIfError(state) {
         token := Parser._ConsumeKeyword(state, LanguageConstants.FormIfError)
         binding := Parser._ParseBinding(state)
@@ -824,6 +865,9 @@ class Parser {
                 expressions.Push(Parser._ParseExpression(state, true, Map(LanguageConstants.TokenKindNewline, true, LanguageConstants.TokenKindDedent, true, LanguageConstants.TokenKindComma, true)))
                 if Parser._At(state, LanguageConstants.TokenKindNewline)
                     state.index += 1
+                else if (state.index > 1 && state.tokens[state.index - 1].kind = LanguageConstants.TokenKindDedent)
+                    ; A nested block expression consumed its trailing newline before DEDENT.
+                    continue
                 else if !Parser._At(state, LanguageConstants.TokenKindDedent)
                     Parser._ThrowExpected(state, "Expected newline after block expression")
             }
@@ -870,6 +914,8 @@ class Parser {
             || text = LanguageConstants.FormIfLet
             || text = LanguageConstants.FormWhenLet
             || text = LanguageConstants.FormIfLetSequential
+            || text = LanguageConstants.FormIfLetError
+            || text = LanguageConstants.FormIfLetErrorSequential
             || text = LanguageConstants.FormIfError
             || text = LanguageConstants.FormIfErrorSequential
     }

@@ -34,6 +34,8 @@ special_form = fn_lambda_form |
    if_let_form |
    when_let_form |
    if_let_star_form |
+   if_let_error_form |
+   if_let_error_star_form |
    if_error_form |
    if_error_star_form ;
 
@@ -49,12 +51,14 @@ variadic_param = identifier "...";
 (* Let Family *)
 let_form = "let" bindings_group block ;
 let_star_form = "let*" bindings_group block ;
-set_form = "set" inline_bindings ;
+set_form = "set" bindings_group ;
 
 (* Lisp-style conditional bindings have one name/value pair. Use if-let* for sequential bindings. *)
 if_let_form = "if-let" binding block ;
 when_let_form = "when-let" binding block ;
 if_let_star_form = "if-let*" bindings_group block ;
+if_let_error_form = "if-let-error" binding block ;
+if_let_error_star_form = "if-let-error*" bindings_group block ;
 
 bindings_group = inline_bindings | block_bindings ;
 inline_bindings = binding { "," binding } ;
@@ -112,4 +116,4 @@ number = NUMBER ;
 string = STRING ;
 boolean = "t" | "nil" ;
 
-KEYWORD = "set" | "fn" | "let" | "let*" | "if" | "when" | "cond" | "do" | "if-let" | "when-let" | "if-let*" | "if-error" | "if-error*" ;
+KEYWORD = "set" | "fn" | "let" | "let*" | "if" | "when" | "cond" | "do" | "if-let" | "when-let" | "if-let*" | "if-let-error" | "if-let-error*" | "if-error" | "if-error*" ;

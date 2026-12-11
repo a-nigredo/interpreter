@@ -1,6 +1,6 @@
 // Grammar-aligned browser lexer/parser for the indentation-based prefix language.
 const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
-const KEYWORDS = new Set(["fn", "let", "let*", "set", "if", "when", "cond", "do", "if-let", "when-let", "if-let*", "if-error", "if-error*"]);
+const KEYWORDS = new Set(["fn", "let", "let*", "set", "if", "when", "cond", "do", "if-let", "when-let", "if-let*", "if-let-error", "if-let-error*", "if-error", "if-error*"]);
 const SYMBOL_RE = /^[+\-*/%<>=!&|^~]+$/;
 
 function tokenize(input) {

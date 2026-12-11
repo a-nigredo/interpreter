@@ -44,6 +44,8 @@ class LanguageConstants {
     static FormIf := "if"
     static FormIfLet := "if-let"
     static FormIfLetSequential := "if-let*"
+    static FormIfLetError := "if-let-error"
+    static FormIfLetErrorSequential := "if-let-error*"
     static FormIfError := "if-error"
     static FormIfErrorSequential := "if-error*"
     static FormCond := "cond"
