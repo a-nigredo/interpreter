@@ -31,7 +31,9 @@ interpreter.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 - Atoms include numbers (including decimals and exponents), `t`, `nil`, strings, identifiers, and operator symbols.
 - Identifiers are looked up from the evaluation environment (for example `count`, `user.name`, `items.1`); `$foo.bar.baz` explicitly references a nested symbol path, and `$?foo.bar.baz` performs the same lookup but returns `nil` when the path is missing or falsey.
 - Use `@name` to invoke a lambda from the environment, for zero or more arguments (for example `@adder 1 2` or `@clock`).
+- Use `^name` to invoke a named operator with zero arguments (for example `^now-op`).
 - `@` is lambda-only: the target must resolve to a `fn` value.
+- `^` is operator-only: the target must resolve to a registered operator name.
 - Plain application syntax does not invoke lambda values from variables. Use `@` for lambda value calls.
 - Named `fn` declarations create operator-like functions, called in plain prefix form (for example `add 1 2`).
 - Built-in and custom operators are still called directly in prefix form (for example `+ 1 2`, `concat "a" "b"`).
@@ -75,6 +77,7 @@ value := Parser.Parse("if > count 1 `"ok`" `"no`"")
 | `min number ...` | Returns the smallest of one or more numbers. |
 | `max number ...` | Returns the largest of one or more numbers. |
 | `@name [arg ...]` | Invokes the lambda bound to `name` with evaluated arguments. |
+| `^name` | Invokes the named operator `name` with zero arguments. |
 | `date-add date amount unit` | Adds an amount of time (or subtracts a negative amount) and returns a UTC date and time. |
 | `date-diff first second unit` | Returns `first - second` in whole units, using AutoHotkey's `DateDiff` rounding. |
 | `format-date date [format]` | Formats a UTC date using AutoHotkey's `FormatTime` format; defaults to the current locale's time and long date. |
@@ -152,6 +155,14 @@ add 3 4 ; 7
 
 ; regular operator calls are unchanged
 concat "a" "b" ; "ab"
+```
+
+Zero-argument operator invocation with `^`:
+
+```text
+fn now-op
+  "1970-01-02T00:00:00Z"
+unix-timestamp ^now-op ; 86400
 ```
 
 `replace-regex` follows AutoHotkey `RegExReplace` semantics, including capture-group references in the replacement string:

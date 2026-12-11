@@ -231,6 +231,28 @@ class Parser {
                 continue
             }
 
+            if (ch = "^") {
+                j := i
+                while (j <= n) {
+                    current := SubStr(lineText, j, 1)
+                    if (current = " " || current = "`t" || current = ",")
+                        break
+                    if (current = '"' || current = "``")
+                        break
+                    if InStr("()", current)
+                        break
+                    if InStr("[]{}", current)
+                        throw ParseError("Legacy delimiter syntax is not supported", source, lineStart + j - 1)
+                    if (SubStr(lineText, j, 3) = LanguageConstants.TokenValueEllipsis)
+                        break
+                    j += 1
+                }
+                text := SubStr(lineText, i, j - i)
+                Parser._PushWordToken(tokens, text, source, tokenStart)
+                i := j
+                continue
+            }
+
             if RegExMatch(ch, "^[+\-*/%<>=!&|^~]$") {
                 j := i
                 while (j <= n && RegExMatch(SubStr(lineText, j, 1), "^[+\-*/%<>=!&|^~]$"))
@@ -269,14 +291,26 @@ class Parser {
 
     static _PushWordToken(tokens, text, source, start) {
         if (text = "@")
-            throw ParseError("Invalid zero-argument call marker", source, start)
+            throw ParseError("Invalid lambda call marker", source, start)
+        if (text = "^")
+            throw ParseError("Invalid zero-argument operator call marker", source, start)
 
         if (SubStr(text, 1, 1) = "@" && StrLen(text) > 1) {
             target := SubStr(text, 2)
             if (!RegExMatch(target, "^[A-Za-z_][A-Za-z0-9_?'-]*$") && !RegExMatch(target, Parser.SymbolPattern))
-                throw ParseError("Invalid zero-argument call target", source, start)
+                throw ParseError("Invalid lambda call target", source, start)
             if Parser._IsKeyword(target)
-                throw ParseError("Zero-argument call target cannot be a keyword", source, start)
+                throw ParseError("Lambda call target cannot be a keyword", source, start)
+            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: text, raw: text, start: start})
+            return
+        }
+
+        if (SubStr(text, 1, 1) = "^" && StrLen(text) > 1) {
+            target := SubStr(text, 2)
+            if (!RegExMatch(target, "^[A-Za-z_][A-Za-z0-9_?'-]*$") && !RegExMatch(target, Parser.SymbolPattern))
+                throw ParseError("Invalid zero-argument operator call target", source, start)
+            if Parser._IsKeyword(target)
+                throw ParseError("Zero-argument operator call target cannot be a keyword", source, start)
             tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: text, raw: text, start: start})
             return
         }

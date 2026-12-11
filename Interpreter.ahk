@@ -475,6 +475,14 @@ class Interpreter {
                         throw EvaluationError("@ call target must resolve to a func value")
                     return _InvokeLambda(target, [])
                 }
+                if (SubStr(expr.symbol, 1, 1) = "^") {
+                    targetPath := SubStr(expr.symbol, 2)
+                    if (targetPath = "")
+                        throw EvaluationError("^ call marker must be followed by an operator name")
+                    if !builtins.Has(targetPath)
+                        throw EvaluationError("^ call target must resolve to an operator name")
+                    return _Apply(targetPath, [])
+                }
                 if (SubStr(expr.symbol, 1, 1) = "?") {
                     path := SubStr(expr.symbol, 2)
                     if (path = "")
@@ -533,6 +541,26 @@ class Interpreter {
                     index += 1
                 }
                 return _InvokeLambda(target, args)
+            }
+            if _IsSymbol(head) && (SubStr(head.symbol, 1, 1) = "^") {
+                targetPath := SubStr(head.symbol, 2)
+                if (targetPath = "")
+                    throw EvaluationError("^ call marker must be followed by an operator name")
+                if (items.Length > 1)
+                    throw EvaluationError("^ call marker only supports zero-argument operator invocation")
+                if !builtins.Has(targetPath)
+                    throw EvaluationError("^ call target must resolve to an operator name")
+                return _Apply(targetPath, [])
+            }
+            if (head is String) && (SubStr(head, 1, 1) = "^") {
+                targetPath := SubStr(head, 2)
+                if (targetPath = "")
+                    throw EvaluationError("^ call marker must be followed by an operator name")
+                if (items.Length > 1)
+                    throw EvaluationError("^ call marker only supports zero-argument operator invocation")
+                if !builtins.Has(targetPath)
+                    throw EvaluationError("^ call target must resolve to an operator name")
+                return _Apply(targetPath, [])
             }
             if _IsSymbol(head) {
                 try op := _Lookup(env, head.symbol)
@@ -900,6 +928,7 @@ class Interpreter {
                 throw UnknownOperatorError("Unknown operator: " op)
             return builtins[op](args)
         }
+
 
         _RegisterCustomOperators(operatorsToRegister := unset) {
             if !IsSet(operatorsToRegister)

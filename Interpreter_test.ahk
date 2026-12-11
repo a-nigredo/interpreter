@@ -173,10 +173,21 @@ AssertEval("@ marker passes arguments to lambda", Lines(
     "set add = fn x y => + x y",
     "@add 3 4"
 ), 7)
+AssertEval("^ marker calls zero-arg named operator", Lines(
+    "fn now-op",
+    "  `"1970-01-02T00:00:00Z`"",
+    "unix-timestamp ^now-op"
+), 86400)
 AssertThrows("@ marker rejects non-lambda target", Lines(
     "set value = 42",
     "@value"
 ), "@ call target must resolve to a func value")
+AssertThrows("^ marker rejects unknown operator target", "^missing-op", "^ call target must resolve to an operator name")
+AssertThrows("^ marker rejects arguments", Lines(
+    "fn now-op-args",
+    "  `"1970-01-02T00:00:00Z`"",
+    "^now-op-args 1"
+), "^ call marker only supports zero-argument operator invocation")
 
 envForArrayCall := Map()
 AssertEval("fn declaration registers operator", "fn add-array x y + x y", false, envForArrayCall)
@@ -392,7 +403,8 @@ AssertEval("unix-timestamp", "unix-timestamp `"1970-01-02`"", 86400)
 AssertEval("from-unix-timestamp", "from-unix-timestamp 0", "1970-01-01T00:00:00Z")
 AssertEval("format-date", "format-date `"2024-02-29T13:04:05Z`" `"yyyy-MM-dd`"", "2024-02-29")
 AssertThrows("now without marker remains variable lookup", "now", "Variable is not present: now")
-AssertThrows("empty marker is invalid", "@", "Invalid zero-argument call marker")
+AssertThrows("empty lambda marker is invalid", "@", "Invalid lambda call marker")
+AssertThrows("empty zero-arg operator marker is invalid", "^", "Invalid zero-argument operator call marker")
 
 ; Comparison and equality builtins
 AssertEval("equal", "= 5 5", true)

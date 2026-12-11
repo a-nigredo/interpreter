@@ -21,7 +21,7 @@ root_expression = atom | grouped_expression | root_application | special_form ;
 root_application = application_head { nested_expression } ;
 nested_expression = atom | grouped_expression | nested_application | special_form ;
 nested_application = operator_symbol { nested_expression } ;
-(* application_head may be an @-prefixed operator symbol, which evaluates as
+(* application_head may be an @-prefixed invocation symbol, which evaluates as
    lambda invocation in the evaluator. *)
 (* Semantic rule: when an unprefixed application_head resolves to a lambda
    value, evaluation fails; lambda calls must use @-prefixed invocation. *)
@@ -105,10 +105,13 @@ multiline_block = NEWLINE INDENT block_expression { NEWLINE block_expression } D
 block_expression = expression ;
 
 (* Atom / Tokens *)
-atom = lambda_invoke_atom | optional_symbol_ref | symbol_ref | placeholder | identifier | operator_symbol | number | string | boolean ;
+atom = lambda_invoke_atom | operator_zero_arg_invoke_atom | optional_symbol_ref | symbol_ref | placeholder | identifier | operator_symbol | number | string | boolean ;
 
 (* @ invokes only lambda values resolved from the environment. *)
 lambda_invoke_atom = "@" symbol_path ;
+
+(* ^ invokes only named operators with zero arguments. *)
+operator_zero_arg_invoke_atom = "^" symbol_path ;
 
 (* Lambda invocation with arguments is parsed as an application whose head is
    an operator symbol token starting with "@" (for example "@add"). *)
