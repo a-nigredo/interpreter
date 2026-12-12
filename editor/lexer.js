@@ -77,10 +77,69 @@ function tokenizeLine(line, base, tokens, emit) {
   }
 }
 
+function collectFnSignatureTokens(tokens) {
+  const fnNameTokens = new Set();
+  const fnParamTokens = new Set();
+
+  const isExpressionBoundary = (type) => type === "newline" || type === "indent" || type === "dedent" || type === "comma" || type === "open_paren";
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.type !== "keyword" || tok.value !== "fn") continue;
+
+    let prev = i - 1;
+    while (prev >= 0 && tokens[prev].type === "whitespace") prev--;
+    if (prev >= 0 && !isExpressionBoundary(tokens[prev].type)) continue;
+
+    const identifierIndexes = [];
+    let sawArrow = false;
+    let j = i + 1;
+    while (j < tokens.length) {
+      const current = tokens[j];
+      if (current.type === "whitespace") {
+        j++;
+        continue;
+      }
+      if (current.type === "arrow") {
+        sawArrow = true;
+        break;
+      }
+      if (current.type === "newline" || current.type === "indent" || current.type === "dedent" || current.type === "close_paren" || current.type === "comma") {
+        break;
+      }
+      if (current.type === "atom") identifierIndexes.push(j);
+      j++;
+    }
+
+    if (identifierIndexes.length === 0) continue;
+
+    if (sawArrow) {
+      identifierIndexes.forEach((idx) => fnParamTokens.add(idx));
+      continue;
+    }
+
+    if (identifierIndexes.length >= 2) {
+      fnNameTokens.add(identifierIndexes[0]);
+      for (let k = 1; k < identifierIndexes.length; k++) fnParamTokens.add(identifierIndexes[k]);
+      continue;
+    }
+
+    const loneIdentifier = identifierIndexes[0];
+    if (prev < 0 || tokens[prev].type === "newline" || tokens[prev].type === "indent" || tokens[prev].type === "dedent") {
+      fnNameTokens.add(loneIdentifier);
+    } else {
+      fnParamTokens.add(loneIdentifier);
+    }
+  }
+
+  return {fnNameTokens, fnParamTokens};
+}
+
 function parseProgram(tokens) {
   let pos = 0;
   const errors = tokens.filter(t => t.type === "error").map(t => ({message: t.errorMsg, token: t}));
   const formHeads = new Set(), symPathTokens = new Set(), optPathTokens = new Set();
+  const {fnNameTokens, fnParamTokens} = collectFnSignatureTokens(tokens);
   const parenPairs = new Map(), unmatchedParens = new Set();
   const skipSpace = () => { while (tokens[pos]?.type === "whitespace") pos++; };
   const expression = (stop = new Set(["newline", "dedent", "comma"])) => {
@@ -134,5 +193,5 @@ function parseProgram(tokens) {
   const children = [];
   while (pos < tokens.length) { skipSpace(); if (["newline", "indent", "dedent"].includes(tokens[pos]?.type)) { pos++; continue; } const node = expression(); if (node) children.push(node); else pos++; }
   const variant = children.length === 0 ? "empty" : children.length === 1 && children[0].rule === "scalar" ? "scalar" : children.length === 1 ? "form" : "implicit_form";
-  return {ast: {rule: "source", variant, children, start: 0, end: tokens.at(-1)?.end || 0}, errors, parenPairs, unmatchedParens, formHeads, symPathTokens, optPathTokens};
+  return {ast: {rule: "source", variant, children, start: 0, end: tokens.at(-1)?.end || 0}, errors, parenPairs, unmatchedParens, formHeads, symPathTokens, optPathTokens, fnNameTokens, fnParamTokens};
 }

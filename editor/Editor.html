@@ -57,6 +57,28 @@
     gap: 8px;
   }
 
+  .toolbar-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #a6adc8;
+    white-space: nowrap;
+  }
+
+  .toolbar-field input,
+  .toolbar-field select {
+    height: 28px;
+    min-width: 62px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid #45475a;
+    background: #1f2233;
+    color: var(--text);
+    font-family: "Fira Code", "JetBrains Mono", Consolas, monospace;
+    font-size: 12px;
+  }
+
   h1 {
     font-size: 14px;
     font-weight: 600;
@@ -278,13 +300,24 @@
 
   /* Token Styles */
   .tok-paren { color: var(--paren); font-weight: 700; }
+  .tok-keyword { color: #f38ba8; font-weight: 700; }
+  .tok-function { color: #89b4fa; font-weight: 600; }
+  .tok-fn-name { color: #74c7ec; font-weight: 700; }
+  .tok-fn-param { color: #a6e3a1; font-style: italic; }
   .tok-paren-match { background: var(--paren-match); border-radius: 2px; }
   .tok-paren-err { background: var(--paren-err); border-radius: 2px; }
   .tok-head { color: var(--head); font-weight: 600; }
+  .tok-atom { color: #cdd6f4; }
   .tok-bare-str { color: var(--bare-str); }
   .tok-sym-ref { color: var(--sym-ref); font-weight: 500; }
   .tok-opt-sym { color: var(--opt-sym); font-weight: 500; }
+  .tok-symbol { color: #f5c2e7; }
+  .tok-zero_call { color: #74c7ec; font-weight: 600; }
+  .tok-operator { color: #f9e2af; font-weight: 600; }
   .tok-dot { color: #94e2d5; font-weight: 700; }
+  .tok-comma,
+  .tok-arrow,
+  .tok-ellipsis { color: #bac2de; }
   .tok-string { color: var(--string); }
   .tok-number { color: var(--number); }
   .tok-bool { color: var(--bool); font-weight: 600; }
@@ -476,6 +509,10 @@
     <h1>Code editor</h1>
     <button id="btn-new" title="Clear editor">New</button>
     <button id="btn-format" class="primary" title="Format code (Ctrl+Shift+F)">Format Code</button>
+    <label class="toolbar-field" for="indent-size">
+      Indent
+      <input id="indent-size" type="number" min="1" max="8" step="1" value="2" title="Spaces per indentation unit" />
+    </label>
     <button id="btn-format-copy" title="Format code and copy to clipboard">Format + Copy</button>
   </div>
   <div class="header-right">

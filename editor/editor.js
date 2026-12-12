@@ -24,8 +24,46 @@ const evalBtnEl = document.getElementById("btn-eval");
 const parseBtnEl = document.getElementById("btn-parse");
 const formatBtnEl = document.getElementById("btn-format");
 const formatCopyBtnEl = document.getElementById("btn-format-copy");
+const indentSizeEl = document.getElementById("indent-size");
 const apiBaseUrl = window.location.origin;
 let lastEvalResponseText = "No evaluation response yet.";
+const EDITOR_SETTINGS_KEY = "interpreter.editor.settings";
+const DEFAULT_INDENT_WIDTH = 2;
+let pendingIndentInsertionAfterEnter = false;
+
+function clampIndentWidth(value) {
+    const numeric = Number.parseInt(value, 10);
+    if (Number.isNaN(numeric)) return DEFAULT_INDENT_WIDTH;
+    return Math.min(8, Math.max(1, numeric));
+}
+
+function loadEditorSettings() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(EDITOR_SETTINGS_KEY) || "{}");
+        return {indentWidth: clampIndentWidth(parsed.indentWidth)};
+    } catch (_err) {
+        return {indentWidth: DEFAULT_INDENT_WIDTH};
+    }
+}
+
+function saveEditorSettings(settings) {
+    localStorage.setItem(EDITOR_SETTINGS_KEY, JSON.stringify(settings));
+}
+
+function getIndentWidth() {
+    return clampIndentWidth(indentSizeEl.value);
+}
+
+function getActiveIndentUnit() {
+    return " ".repeat(getIndentWidth());
+}
+
+function applyEditorSettings(settings) {
+    indentSizeEl.value = clampIndentWidth(settings.indentWidth);
+    const tabSize = String(getIndentWidth());
+    textarea.style.tabSize = tabSize;
+    highlightLayer.style.tabSize = tabSize;
+}
 
 function setEvalModalContent(text) {
     lastEvalResponseText = text;
@@ -97,14 +135,19 @@ function setEvaluationBusy(isBusy) {
 function setFormatBusy(isBusy) {
     formatBtnEl.disabled = isBusy;
     formatCopyBtnEl.disabled = isBusy;
+    indentSizeEl.disabled = isBusy;
     parseBtnEl.disabled = isBusy;
 }
 
-async function formatCodeWithBackend(code) {
+async function formatCodeWithBackend(code, options = {}) {
+    const payload = {code};
+    if (Number.isInteger(options.indentWidth)) payload.indentWidth = options.indentWidth;
+    if (options.formatStyle) payload.formatStyle = options.formatStyle;
+
     const response = await fetch(`${apiBaseUrl}/format`, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({code})
+        body: JSON.stringify(payload)
     });
     const body = await response.text();
     if (!response.ok) {
@@ -136,7 +179,10 @@ async function parseCodeWithBackend(code) {
 async function applyFormattingToEditor() {
     setFormatBusy(true);
     try {
-        textarea.value = await formatCodeWithBackend(textarea.value);
+        textarea.value = await formatCodeWithBackend(textarea.value, {
+            indentWidth: getIndentWidth(),
+            formatStyle: "block"
+        });
         updateEditor();
         return true;
     } catch (err) {
@@ -384,7 +430,7 @@ function renderTreeNode(node, isRoot = false) {
 function updateEditor() {
     const code = textarea.value;
     const tokens = tokenize(code);
-    const {ast, errors, formHeads, symPathTokens, optPathTokens} = parseProgram(tokens);
+    const {ast, errors, formHeads, symPathTokens, optPathTokens, fnNameTokens, fnParamTokens} = parseProgram(tokens);
 
     // Update line numbers
     const lineCount = code.split("\n").length;
@@ -403,12 +449,22 @@ function updateEditor() {
         } else if (tok.type === "indent" || tok.type === "dedent") {
             // INDENT/DEDENT are parser markers; their matching whitespace
             // token is rendered separately above.
+        } else if (fnNameTokens.has(idx)) {
+            html += `<span class="tok-fn-name">${safe}</span>`;
+        } else if (fnParamTokens.has(idx)) {
+            html += `<span class="tok-fn-param">${safe}</span>`;
+        } else if (tok.type === "open_paren" || tok.type === "close_paren") {
+            html += `<span class="tok-paren">${safe}</span>`;
         } else if (optPathTokens.has(idx)) {
             html += `<span class="tok-opt-sym">${safe}</span>`;
         } else if (symPathTokens.has(idx)) {
             html += `<span class="tok-sym-ref">${safe}</span>`;
+        } else if (tok.type === "operator") {
+            html += `<span class="tok-operator">${safe}</span>`;
+        } else if (tok.type === "keyword") {
+            html += `<span class="tok-keyword">${safe}</span>`;
         } else if (formHeads.has(idx)) {
-            html += `<span class="tok-head">${safe}</span>`;
+            html += `<span class="tok-function">${safe}</span>`;
         } else if (tok.type === "atom") {
             html += `<span class="tok-bare-str">${safe}</span>`;
         } else {
@@ -441,6 +497,10 @@ textarea.addEventListener("keydown", async (e) => {
     const end = textarea.selectionEnd;
     const val = textarea.value;
 
+    if (e.key !== "Shift" && e.key !== "Control" && e.key !== "Meta" && e.key !== "Alt" && e.key !== " ") {
+        pendingIndentInsertionAfterEnter = false;
+    }
+
     // Ctrl+Shift+F: format
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
@@ -462,11 +522,22 @@ textarea.addEventListener("keydown", async (e) => {
         return;
     }
 
-    // Tab -> 2 spaces
+    // Tab inserts one active indentation unit.
     if (e.key === "Tab") {
         e.preventDefault();
-        textarea.value = val.slice(0, start) + "  " + val.slice(end);
-        textarea.selectionStart = textarea.selectionEnd = start + 2;
+        const indentUnit = getActiveIndentUnit();
+        textarea.value = val.slice(0, start) + indentUnit + val.slice(end);
+        textarea.selectionStart = textarea.selectionEnd = start + indentUnit.length;
+        updateEditor();
+        return;
+    }
+
+    if (e.key === " " && pendingIndentInsertionAfterEnter && start === end) {
+        e.preventDefault();
+        const indentUnit = getActiveIndentUnit();
+        textarea.value = val.slice(0, start) + indentUnit + val.slice(end);
+        textarea.selectionStart = textarea.selectionEnd = start + indentUnit.length;
+        pendingIndentInsertionAfterEnter = false;
         updateEditor();
         return;
     }
@@ -516,11 +587,12 @@ textarea.addEventListener("keydown", async (e) => {
         const lineStart = val.lastIndexOf("\n", start - 1) + 1;
         const currentIndent = (val.slice(lineStart, start).match(/^ */) || [""])[0];
         const lineText = val.slice(lineStart, start).trim();
-        const blockHead = /^(?:fn|let|let\*|if|when|cond|do|if-let|when-let|if-let\*|if-error|if-error\*)\b/.test(lineText);
-        const nextIndent = blockHead ? currentIndent + "  " : currentIndent;
+        const blockHead = /^(?:fn|let|let\*|set|if|when|cond|do|if-let|when-let|if-let\*|if-let-error|if-let-error\*|if-error|if-error\*)\b/.test(lineText);
+        const nextIndent = blockHead ? currentIndent + getActiveIndentUnit() : currentIndent;
         const insert = "\n" + nextIndent;
         textarea.value = val.slice(0, start) + insert + val.slice(end);
         textarea.selectionStart = textarea.selectionEnd = start + 1 + nextIndent.length;
+        pendingIndentInsertionAfterEnter = true;
         updateEditor();
     }
 });
@@ -676,3 +748,11 @@ textarea.addEventListener("scroll", () => {
     highlightLayer.scrollLeft = textarea.scrollLeft;
     gutter.scrollTop = textarea.scrollTop;
 });
+
+indentSizeEl.addEventListener("change", () => {
+    const settings = {indentWidth: getIndentWidth()};
+    applyEditorSettings(settings);
+    saveEditorSettings(settings);
+});
+
+applyEditorSettings(loadEditorSettings());

@@ -2,7 +2,7 @@
 #Include ../Parser.ahk
 
 class Formatter {
-    static IndentWidth := 2
+    static DefaultIndentWidth := 2
     static BindingBlockHeads := Map(
         LanguageConstants.FormLet, true,
         LanguageConstants.FormLetSequential, true,
@@ -28,7 +28,23 @@ class Formatter {
         LanguageConstants.FormIfErrorSequential, true
     )
 
-    static FormatCode(code) {
+    static FormatCode(code, options := 0) {
+        indentWidth := Formatter.DefaultIndentWidth
+
+        if IsObject(options) {
+            if (options.Has("indentWidth")) {
+                candidateWidthText := Trim(options["indentWidth"] . "")
+                if RegExMatch(candidateWidthText, "^-?\d+$") {
+                    candidateWidth := Integer(candidateWidthText)
+                    if (candidateWidth < 1)
+                        candidateWidth := 1
+                    if (candidateWidth > 8)
+                        candidateWidth := 8
+                    indentWidth := candidateWidth
+                }
+            }
+        }
+
         ; Token-based formatting: reject clearly invalid text via tokenizer
         ; errors, but do not require a fully parseable program.
         tokens := Parser.Tokenize(code)
@@ -36,22 +52,18 @@ class Formatter {
         baseLines := Formatter.BuildLogicalLines(tokens)
         baseLines := Formatter.NormalizeImplicitBindingBlocks(baseLines)
         baseLines := Formatter.PreferBlockSetBindings(baseLines)
-        baseText := Formatter.RenderLines(baseLines)
+        baseText := Formatter.RenderLines(baseLines, indentWidth)
         if (baseText = "")
             baseText := code
+        baseText := Formatter.StripTrailingSpaces(baseText)
 
-        ; Inline bindings are preferred, but never at the cost of invalid grammar.
-        inlineLines := Formatter.PreferInlineBindings(baseLines)
-        inlineText := Formatter.RenderLines(inlineLines)
-        if (inlineText = "")
-            return baseText
-        return inlineText
+        return baseText
     }
 
-    static RenderLines(lines) {
+    static RenderLines(lines, indentWidth := 2) {
         rendered := []
         for _, line in lines
-            rendered.Push(Formatter.RenderLine(line))
+            rendered.Push(Formatter.RenderLine(line, indentWidth))
         return Formatter.Join(rendered, "`n")
     }
 
@@ -322,10 +334,16 @@ class Formatter {
         return head.value
     }
 
-    static RenderLine(line) {
-        pad := Formatter.Spaces(line.indent * Formatter.IndentWidth)
+    static RenderLine(line, indentWidth := 2) {
+        pad := Formatter.Spaces(line.indent * indentWidth)
         text := Formatter.RenderTokenSequence(line.tokens)
         return pad text
+    }
+
+    static StripTrailingSpaces(text) {
+        if (text = "")
+            return ""
+        return RegExReplace(text, "m)[ \t]+$")
     }
 
     static RenderTokenSequence(tokens) {
@@ -417,12 +435,44 @@ class Formatter {
 }
 
 if (A_Args.Length < 1) {
-    FileAppend("Usage: FormatCli.ahk <code-file-path> [output-file-path]`n", "*", "UTF-8")
+    FileAppend("Usage: FormatCli.ahk <code-file-path> [output-file-path] [--indent-width N]`n", "*", "UTF-8")
     ExitApp(2)
 }
 
 codePath := A_Args[1]
-outputPath := (A_Args.Length >= 2) ? A_Args[2] : ""
+outputPath := ""
+argIndex := 2
+if (A_Args.Length >= 2 && SubStr(A_Args[2], 1, 2) != "--") {
+    outputPath := A_Args[2]
+    argIndex := 3
+}
+
+indentWidth := Formatter.DefaultIndentWidth
+while (argIndex <= A_Args.Length) {
+    option := A_Args[argIndex]
+    if (option = "--indent-width") {
+        if (argIndex + 1 > A_Args.Length) {
+            FileAppend("Missing value for --indent-width`n", "*", "UTF-8")
+            ExitApp(2)
+        }
+        widthText := Trim(A_Args[argIndex + 1] . "")
+        if !RegExMatch(widthText, "^-?\d+$") {
+            FileAppend("Invalid --indent-width value: " widthText "`n", "*", "UTF-8")
+            ExitApp(2)
+        }
+        widthValue := Integer(widthText)
+        if (widthValue < 1)
+            widthValue := 1
+        if (widthValue > 8)
+            widthValue := 8
+        indentWidth := widthValue
+        argIndex += 2
+        continue
+    }
+    FileAppend("Unknown option: " option "`n", "*", "UTF-8")
+    ExitApp(2)
+}
+
 if !FileExist(codePath) {
     FileAppend("Code file was not found: " codePath "`n", "*", "UTF-8")
     ExitApp(2)
@@ -430,7 +480,7 @@ if !FileExist(codePath) {
 
 try {
     code := FileRead(codePath, "UTF-8")
-    formatted := Formatter.FormatCode(code)
+    formatted := Formatter.FormatCode(code, Map("indentWidth", indentWidth))
     if (outputPath != "") {
         outFile := FileOpen(outputPath, "w", "UTF-8")
         outFile.Write(formatted)

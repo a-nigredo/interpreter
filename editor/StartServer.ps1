@@ -370,6 +370,7 @@ try
             $code = $null
             $globalEnv = ''
             $evalEnv = ''
+            $formatIndentWidth = 2
             if ( [string]::IsNullOrWhiteSpace($rawBody))
             {
                 Write-JsonResponse -Context $context -Body @{ ok = $false; message = 'Request body is empty' } -StatusCode 400
@@ -388,6 +389,16 @@ try
                 {
                     $evalEnv = [string]$payload.evalEnv
                 }
+                if ($payload.PSObject.Properties.Name -contains 'indentWidth' -and $null -ne $payload.indentWidth)
+                {
+                    $candidateIndent = 0
+                    if ([int]::TryParse([string]$payload.indentWidth, [ref]$candidateIndent))
+                    {
+                        if ($candidateIndent -lt 1) { $candidateIndent = 1 }
+                        if ($candidateIndent -gt 8) { $candidateIndent = 8 }
+                        $formatIndentWidth = $candidateIndent
+                    }
+                }
             }
             catch
             {
@@ -402,7 +413,7 @@ try
 
             if ($path -eq '/format')
             {
-                Write-DiagnosticLog ("/format request length=" + $code.Length + " sample='" + (Format-LogText -Text $code -MaxLength 300) + "'")
+                Write-DiagnosticLog ("/format request length=" + $code.Length + " indentWidth=" + $formatIndentWidth + " style=block sample='" + (Format-LogText -Text $code -MaxLength 300) + "'")
                 $formatCodePath = Join-Path ([System.IO.Path]::GetTempPath()) ("format-code-" + [guid]::NewGuid().ToString('N') + '.lisp')
                 $formatResultPath = Join-Path ([System.IO.Path]::GetTempPath()) ("format-result-" + [guid]::NewGuid().ToString('N') + '.txt')
                 $formatStdoutPath = Join-Path ([System.IO.Path]::GetTempPath()) ("format-stdout-" + [guid]::NewGuid().ToString('N') + '.txt')
@@ -411,7 +422,7 @@ try
                 try
                 {
                     Set-Content -LiteralPath $formatCodePath -Value $code -Encoding UTF8 -NoNewline
-                    $formatArgs = @('/ErrorStdOut', $formatCliPath, $formatCodePath, $formatResultPath)
+                    $formatArgs = @('/ErrorStdOut', $formatCliPath, $formatCodePath, $formatResultPath, '--indent-width', $formatIndentWidth.ToString())
                     $formatProcess = Start-Process -FilePath $ahk -ArgumentList $formatArgs `
                     -PassThru -NoNewWindow `
                     -RedirectStandardOutput $formatStdoutPath -RedirectStandardError $formatStderrPath
