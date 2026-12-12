@@ -323,6 +323,29 @@ $?user.profile.name ; or $user.profile.name nil
 
 Like `or`, this also returns `nil` for falsey values and for lookup errors such as a missing key or an invalid path through a scalar.
 
+## Common Lisp semantics comparison
+
+This interpreter is Lisp-inspired, but it is not a full Common Lisp implementation. The table below highlights the most important similarities and differences.
+
+| Topic | This interpreter | Common Lisp |
+| --- | --- | --- |
+| Named function definition | `fn name ...` is parsed to an internal `__define-fn` form and registers (or re-registers) a callable operator by name. | `defun` defines/redefines a function in the function namespace. |
+| Redefinition behavior | Repeating the same named `fn` replaces the previous user-defined function (latest wins). | Repeating `defun` for the same name replaces the previous definition (latest wins). |
+| Definition time vs call time | A named `fn` declaration builds a closure when evaluated; later calls use the stored callable and do not rebuild it at each call. | `defun` creates/installs a function object; calls invoke the installed function directly. |
+| Anonymous function evaluation | `fn x ...` creates a function value each time that expression is evaluated. | `lambda` creates a closure when evaluated. |
+| Calling a function value in a variable | Requires `@name` (for example `@adder 1 2`). Plain `adder 1 2` is reserved for named operators. | Uses function-call position/`funcall` conventions; no `@` marker. |
+| Special form dispatch | Syntactic dispatch from the raw head (`if`, `let`, `when`, `fn`, `set`, etc.). Environment values do not override these forms. | Syntactic special forms/macros are recognized by operator position in code forms. |
+| Truth values | AutoHotkey-style truthiness (`false`, `0`, and `""` are false). | Only `NIL` is false; everything else is true. |
+| Macros | Not supported. | Core language feature (`defmacro`, macroexpansion). |
+
+Example: redefinition is CL-like (latest definition wins):
+
+```text
+fn add2 x y + x y
+fn add2 a b - a b
+add2 3 2 ; 1
+```
+
 ## Custom operators
 
 Constructor bootstrap example:
