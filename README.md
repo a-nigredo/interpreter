@@ -37,7 +37,8 @@ interpreter.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 - `^` is operator-only: the target must resolve to a registered operator name.
 - Plain application syntax does not invoke lambda values from variables. Use `@` for lambda value calls.
 - Named `fn` declarations create operator-like functions, called in plain prefix form (for example `add 1 2`).
-- Repeating the same named `fn` declaration in later evaluations is idempotent: if that function name was already created by `fn`, the interpreter skips re-registering it.
+- Special forms (`if`, `let`, `when`, `fn`, `set`, etc.) are recognized from the raw form head before operator/value lookup, matching Common Lisp-style special-form dispatch.
+- Repeating the same named `fn` declaration redefines that user-defined function: the latest declaration becomes active.
 - Built-in and custom operators are still called directly in prefix form (for example `+ 1 2`, `concat "a" "b"`).
 - `if`, `if-let`, `if-let-error`, `when`, `when-let`, `and`, `or`, and `not` use AutoHotkey v2 truthiness: `false`, `0`, and `""` are false; other values are true. `and` and `or` short-circuit and return operand values.
 - `if-error` evaluates its first form and returns it when successful; if that form throws, it evaluates and returns the second form.
@@ -159,12 +160,12 @@ add 3 4 ; 7
 concat "a" "b" ; "ab"
 ```
 
-Named `fn` redeclaration is idempotent (the first declaration remains active):
+Named `fn` redeclaration replaces the previous definition:
 
 ```text
 fn add2 x y + x y
 fn add2 a b - a b
-add2 3 2 ; 5
+add2 3 2 ; 1
 ```
 
 Zero-argument operator invocation with `^`:

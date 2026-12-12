@@ -563,6 +563,9 @@ class Interpreter {
                     throw EvaluationError("^ call target must resolve to an operator name")
                 return _Apply(targetPath, [])
             }
+            specialForm := _GetSpecialFormName(head)
+            if (specialForm != "")
+                return _EvaluateSpecialForm(specialForm, items, env)
             if _IsSymbol(head) {
                 try op := _Lookup(env, head.symbol)
                 catch EvaluationError
@@ -573,28 +576,67 @@ class Interpreter {
                 op := _Evaluate(head, env)
             if (op is LambdaFunction)
                 throw EvaluationError("Lambda values must be invoked with @")
-            isNamedOperator := op is String
-            if (isNamedOperator && op = Interpreter._FormDefine)
+            args := []
+            index := 2
+            while (index <= items.Length) {
+                args.Push(_Evaluate(items[index], env))
+                index += 1
+            }
+            return _Apply(op, args)
+        }
+
+        _GetSpecialFormName(head) {
+            if _IsSymbol(head)
+                name := head.symbol
+            else if (head is String)
+                name := head
+            else
+                return ""
+            return _IsSpecialForm(name) ? name : ""
+        }
+
+        _IsSpecialForm(name) {
+            return name = Interpreter._FormDefine
+                || name = Interpreter._FormIf
+                || name = Interpreter._FormIfLet
+                || name = Interpreter._FormIfLetError
+                || name = Interpreter._FormIfError
+                || name = Interpreter._FormCond
+                || name = Interpreter._FormWhen
+                || name = Interpreter._FormWhenLet
+                || name = Interpreter._FormDo
+                || name = Interpreter._FormLet
+                || name = Interpreter._FormLetSequential
+                || name = Interpreter._FormFunc
+                || name = Interpreter._FormAnd
+                || name = LanguageConstants.FormOr
+                || name = Interpreter._FormNot
+                || name = Interpreter._OperatorGet
+                || name = Interpreter._FormSet
+        }
+
+        _EvaluateSpecialForm(op, items, env) {
+            if (op = Interpreter._FormDefine)
                 return _EvaluateDefine(items, env)
-            if (isNamedOperator && op = Interpreter._FormIf) {
+            if (op = Interpreter._FormIf) {
                 _RequireCount(items, 4, Interpreter._FormIf)
                 condition := _Evaluate(items[2], env)
                 return _Truthy(condition) ? _Evaluate(items[3], env) : _Evaluate(items[4], env)
             }
-            if (isNamedOperator && op = Interpreter._FormIfLet)
+            if (op = Interpreter._FormIfLet)
                 return _EvaluateIfLet(items, env)
-            if (isNamedOperator && op = Interpreter._FormIfLetError)
+            if (op = Interpreter._FormIfLetError)
                 return _EvaluateIfLetError(items, env)
-            if (isNamedOperator && op = Interpreter._FormIfError) {
+            if (op = Interpreter._FormIfError) {
                 _RequireCount(items, 3, Interpreter._FormIfError)
                 try
                     return _Evaluate(items[2], env)
                 catch
                     return _Evaluate(items[3], env)
             }
-            if (isNamedOperator && op = Interpreter._FormCond)
+            if (op = Interpreter._FormCond)
                 return _EvaluateCond(items, env)
-            if (isNamedOperator && op = Interpreter._FormWhen) {
+            if (op = Interpreter._FormWhen) {
                 _RequireAtLeast(items, 2, Interpreter._FormWhen)
                 condition := _Evaluate(items[2], env)
                 if !_Truthy(condition)
@@ -607,17 +649,17 @@ class Interpreter {
                 }
                 return result
             }
-            if (isNamedOperator && op = Interpreter._FormWhenLet)
+            if (op = Interpreter._FormWhenLet)
                 return _EvaluateWhenLet(items, env)
-            if (isNamedOperator && op = Interpreter._FormDo)
+            if (op = Interpreter._FormDo)
                 return _EvaluateBody(items, 2, env)
-            if (isNamedOperator && op = Interpreter._FormLet)
+            if (op = Interpreter._FormLet)
                 return _EvaluateLet(items, env)
-            if (isNamedOperator && op = Interpreter._FormLetSequential)
+            if (op = Interpreter._FormLetSequential)
                 return _EvaluateLetSequential(items, env)
-            if (isNamedOperator && op = Interpreter._FormFunc)
+            if (op = Interpreter._FormFunc)
                 return _EvaluateFunc(items, env)
-            if (isNamedOperator && op = Interpreter._FormAnd) {
+            if (op = Interpreter._FormAnd) {
                 result := true
                 for index, item in items {
                     if (index = 1)
@@ -628,7 +670,7 @@ class Interpreter {
                 }
                 return result
             }
-            if (isNamedOperator && op = LanguageConstants.FormOr) {
+            if (op = LanguageConstants.FormOr) {
                 result := false
                 for index, item in items {
                     if (index = 1)
@@ -649,27 +691,21 @@ class Interpreter {
                 }
                 return result
             }
-            if (isNamedOperator && op = Interpreter._FormNot) {
+            if (op = Interpreter._FormNot) {
                 _RequireCount(items, 2, Interpreter._FormNot)
                 condition := _Evaluate(items[2], env)
                 return !_Truthy(condition)
             }
-            if (isNamedOperator && op = Interpreter._OperatorGet) {
+            if (op = Interpreter._OperatorGet) {
                 if (items.Length != 3)
                     throw EvaluationError(op " expects a value, a key/path")
                 target := _Evaluate(items[2], env)
                 path := _Evaluate(items[3], env)
                 return _GetPath(target, path)
             }
-            if (isNamedOperator && op = Interpreter._FormSet)
+            if (op = Interpreter._FormSet)
                 return _EvaluateSet(items, env)
-            args := []
-            index := 2
-            while (index <= items.Length) {
-                args.Push(_Evaluate(items[index], env))
-                index += 1
-            }
-            return _Apply(op, args)
+            throw EvaluationError("Unknown special form: " op)
         }
 
         _EvaluateBody(items, startIndex, env) {
@@ -827,19 +863,18 @@ class Interpreter {
             op := Interpreter._FormDefine
             _RequireCount(items, 3, op)
             name := _GetBindingName(items[2], op)
-            ; Repeated fn declarations with the same name are idempotent and
-            ; skip lambda evaluation/registration after the first definition.
-            if namedFunctionOperators.Has(name)
-                return false
+            if builtinOperators.Has(name)
+                throw EvaluationError("Operator already exists as built-in: " name)
+            if (builtins.Has(name) && !namedFunctionOperators.Has(name))
+                throw EvaluationError("Named function conflicts with existing operator: " name)
             lambda := _Evaluate(items[3], env)
             if !(lambda is LambdaFunction)
                 throw EvaluationError(op " expects a func value")
-            if builtinOperators.Has(name)
-                throw EvaluationError("Operator already exists as built-in: " name)
-            if builtins.Has(name)
-                throw EvaluationError("Named function conflicts with existing operator: " name)
             callback := (args*) => _InvokeLambda(lambda, args)
-            _RegisterOperatorBinding(name, callback)
+            if namedFunctionOperators.Has(name)
+                builtins[name] := (args) => callback.Call(args*)
+            else
+                _RegisterOperatorBinding(name, callback)
             namedFunctionOperators[name] := true
             return false
         }

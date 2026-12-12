@@ -182,11 +182,14 @@ AssertThrows("@ cannot invoke named fn operator", Lines(
     "@sum-op 3 4"
 ), "Variable is not present: sum-op")
 AssertThrows("fn declaration cannot override builtin name", "fn concat x y + x y", "Operator already exists as built-in")
-AssertEval("fn redeclaration is idempotent", Lines(
+AssertEval("fn redeclaration overrides previous definition", Lines(
     "fn add-conflict x y + x y",
     "fn add-conflict a b - a b",
     "add-conflict 3 2"
-), 5)
+), 1)
+AssertEval("fn declaration in separate eval creates callable", "fn add-separate x y + x y", false)
+AssertEval("fn redeclaration in separate eval updates callable", "fn add-separate a b - a b", false)
+AssertEval("fn redefinition across eval calls is active", "add-separate 9 4", 5)
 AssertThrows("set lambda cannot override builtin name", "set concat = fn x y => + x y", "Cannot override built-in operator name")
 AssertEval("@ marker calls zero-arg lambda", Lines(
     "set make-now = fn => concat `"v`" `"1`"",
@@ -196,6 +199,10 @@ AssertEval("@ marker passes arguments to lambda", Lines(
     "set add = fn x y => + x y",
     "@add 3 4"
 ), 7)
+AssertThrows("lambda variable call requires @ marker", Lines(
+    "set add-direct = fn x y => + x y",
+    "add-direct 3 4"
+), "Lambda values must be invoked with @")
 AssertEval("^ marker calls zero-arg named operator", Lines(
     "fn now-op",
     "  `"1970-01-02T00:00:00Z`"",
@@ -276,6 +283,12 @@ AssertEval("do behaves like progn", Lines(
 AssertEval("empty do behaves like empty progn", "do", false)
 
 AssertEval("inline if resolves symbol reference", "if t $foo ``bar``", "ada", Map("foo", "ada"))
+
+AssertEval("special form dispatch ignores value binding of if", "if t 1 2", 1, Map("if", 42))
+AssertEval("special form dispatch ignores value binding of let", Lines(
+    "let value = 2",
+    "  + value 3"
+), 5, Map("let", 99))
 
 AssertEval("set string binding resolves symbol reference", Lines(
     "set foo = ``ada``",
