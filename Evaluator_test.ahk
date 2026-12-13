@@ -1,9 +1,9 @@
-#Requires AutoHotkey v2.0
-#Include Interpreter.ahk
+﻿#Requires AutoHotkey v2.0
+#Include Evaluator.ahk
 
 global gResultsPath := A_Args.Length >= 1 ? A_Args[1] : ""
 
-global gInterpreter := Interpreter()
+global gEvaluator := Evaluator()
 
 WriteResult(status, caseName, details := "") {
     global gResultsPath
@@ -99,9 +99,9 @@ ValuesEqual(actual, expected) {
 }
 
 AssertEval(caseName, source, expected, env := unset) {
-    global gInterpreter
+    global gEvaluator
     try {
-        actual := IsSet(env) ? gInterpreter.Eval(source, env) : gInterpreter.Eval(source)
+        actual := IsSet(env) ? gEvaluator.Eval(source, env) : gEvaluator.Eval(source)
         if ValuesEqual(actual, expected) {
             WriteResult("PASS", caseName, "")
         } else {
@@ -113,12 +113,12 @@ AssertEval(caseName, source, expected, env := unset) {
 }
 
 AssertThrows(caseName, source, expectedMessagePart := "", env := unset) {
-    global gInterpreter
+    global gEvaluator
     try {
         if IsSet(env)
-            gInterpreter.Eval(source, env)
+            gEvaluator.Eval(source, env)
         else
-            gInterpreter.Eval(source)
+            gEvaluator.Eval(source)
         WriteResult("FAIL", caseName, "Expected an error, but evaluation succeeded")
     } catch as err {
         if (expectedMessagePart != "" && !InStr(err.Message, expectedMessagePart))
@@ -131,9 +131,9 @@ AssertThrows(caseName, source, expectedMessagePart := "", env := unset) {
 AssertConstructorEval(caseName, initialBindings, source, expected, customOperators := unset) {
     try {
         if IsSet(customOperators)
-            engine := Interpreter(256, initialBindings, customOperators)
+            engine := Evaluator(256, initialBindings, customOperators)
         else
-            engine := Interpreter(256, initialBindings)
+            engine := Evaluator(256, initialBindings)
         actual := engine.Eval(source)
         if ValuesEqual(actual, expected)
             WriteResult("PASS", caseName, "")
@@ -535,6 +535,7 @@ AssertEval("named variadic declaration", Lines(
     "count-items 10 20 30 40"
 ), 3)
 AssertThrows("tabs in indentation are rejected", "let`n`tvalue = 1`n+ value 1", "Tabs are not supported for indentation")
+
 
 
 

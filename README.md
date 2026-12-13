@@ -1,18 +1,18 @@
-# AutoHotkey v2 prefix interpreter
+﻿# AutoHotkey v2 prefix interpreter
 
-A small embeddable interpreter implemented in AutoHotkey v2. The main implementation is `Interpreter.ahk`.
+A small embeddable evaluator implemented in AutoHotkey v2. The main implementation is `Evaluator.ahk`.
 
-This interpreter is intended for reading and processing data supplied through its environment.
+This evaluator is intended for reading and processing data supplied through its environment.
 
 ```autohotkey
 #Requires AutoHotkey v2.0
-#Include Interpreter.ahk
+#Include Evaluator.ahk
 
-interpreter := Interpreter()
+evaluator := Evaluator()
 env := Map("name", "Ada", "count", 3)
 
-interpreter.Eval("+ count 1", env) ; 4
-interpreter.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
+evaluator.Eval("+ count 1", env) ; 4
+evaluator.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 ```
 
 ## Syntax
@@ -25,9 +25,9 @@ interpreter.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 - A form's evaluated operator must be a string naming a registered operator; a number or other value in operator position is not callable.
 - Source syntax can construct arrays with `array` and maps with `dict`; map literals are still not supported. Use `get`, `length`, `contains?`, `same-array?`, `same-elements?`, `subset?`, or `in?` to read collections.
 - Predicate operators use the `?` suffix (`number?`, `array?`, `match?`, `contains?`, `starts-with?`, `ends-with?`, `same-array?`, `same-elements?`, `subset?`, `in?`).
-- Each interpreter caches parsed forms for up to 256 distinct source expressions by default. Configure the limit with the constructor argument, such as `Interpreter(64)`; `0` disables caching. Repeated calls reuse parsed syntax but always reevaluate against the current environment.
-- Call `interpreter.CleanCache()` to clear cached parsed expressions for an interpreter instance; it returns the number of cached entries removed.
-- Constructor signature is `Interpreter(cacheSize := 256, initialBindings := unset, customOperators := unset)`. `initialBindings` is optional bootstrap source evaluated once against the constructor's initial context (for example `set` and `fn` declarations). It is source text, not a legacy pair-list format. Pass constructor-time custom operators as a `Map` from symbol name to callable callback.
+- Each evaluator caches read forms for up to 256 distinct source expressions by default. Configure the limit with the constructor argument, such as `Evaluator(64)`; `0` disables caching. Repeated calls reuse cached read forms but always reevaluate against the current environment.
+- Call `evaluator.CleanCache()` to clear cached read expressions for an evaluator instance; it returns the number of cached entries removed.
+- Constructor signature is `Evaluator(cacheSize := 256, initialBindings := unset, customOperators := unset)`. `initialBindings` is optional bootstrap source evaluated once against the constructor's initial context (for example `set` and `fn` declarations). It is source text, not a legacy pair-list format. Pass constructor-time custom operators as a `Map` from symbol name to callable callback.
 - Strings can use double quotes or backticks as delimiters. Backtick escapes in double-quoted strings support `` `n``, `` `r``, and `` `t``; doubled delimiters represent a literal delimiter inside either string form.
 - Atoms include numbers (including decimals and exponents), `t`, `nil`, strings, identifiers, and operator symbols.
 - Identifiers are looked up from the evaluation environment (for example `count`, `user.name`, `items.1`); `$foo.bar.baz` explicitly references a nested symbol path, and `$?foo.bar.baz` performs the same lookup but returns `nil` when the path is missing or falsey.
@@ -43,23 +43,23 @@ interpreter.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 - `if`, `if-let`, `if-let-error`, `when`, `when-let`, `and`, `or`, and `not` use AutoHotkey v2 truthiness: `false`, `0`, and `""` are false; other values are true. `and` and `or` short-circuit and return operand values.
 - `if-error` evaluates its first form and returns it when successful; if that form throws, it evaluates and returns the second form.
 - `Eval(sourceOrExpression, env)` accepts source text or a nested expression array, plus an optional `Map` or native object environment.
-- Booleans follow AutoHotkey's native representation: `false` is numeric `0`, and `true` is numeric `1`. The interpreter does not preserve a type distinction between booleans and those numbers; use `number?` or `integer?` to inspect them.
-- Interpreter failures throw `EvaluationError` (defined in `Interpreter.ahk`), which extends AutoHotkey's `Error`. For source-string input, errors with a known location include 1-based `position`, `sourceLine`, and `sourceColumn` properties; the message also includes line and column plus the full source expression, available as `sourceExpression`. The failing parsed expression is exposed as `expr` when available.
+- Booleans follow AutoHotkey's native representation: `false` is numeric `0`, and `true` is numeric `1`. The evaluator does not preserve a type distinction between booleans and those numbers; use `number?` or `integer?` to inspect them.
+- Evaluator failures throw `EvaluationError` (defined in `Evaluator.ahk`), which extends AutoHotkey's `Error`. For source-string input, errors with a known location include 1-based `position`, `sourceLine`, and `sourceColumn` properties; the message also includes line and column plus the full source expression, available as `sourceExpression`. The failing read expression is exposed as `expr` when available.
 
 ## Grammar files
 
-- `Interpreter.ebnf`: EBNF for the current indentation-based grammar.
+- `Reader.ebnf`: EBNF for the current indentation-based grammar.
 
-## Standalone lexer/parser
+## Standalone reader
 
-- `Parser.ahk` provides a reusable AutoHotkey v2 tokenizer and parser for the same indentation-based grammar.
-- `Parser.Tokenize(source)` returns lexer tokens.
-- `Parser.Parse(source)` returns parsed values (`SyntaxForm`, scalars, and `$` symbol objects).
+- `Reader.ahk` provides a reusable AutoHotkey v2 tokenizer and reader for the same indentation-based grammar.
+- `Reader.Lex(source)` returns lexer tokens.
+- `Reader.Read(source)` returns read values (`SExpression`, scalars, and `$` symbol objects).
 
 ```autohotkey
-#Include Parser.ahk
+#Include Reader.ahk
 
-value := Parser.Parse("if > count 1 `"ok`" `"no`"")
+value := Reader.Read("if > count 1 `"ok`" `"no`"")
 ```
 
 ## Operators
@@ -184,7 +184,7 @@ replace-regex "Ada Lovelace" "^(\w+) (\w+)$" "$2, $1" ; "Lovelace, Ada"
 
 There is no `boolean?` predicate because AutoHotkey stores `false`/`true` as the same integer values as `0`/`1`; those values satisfy the corresponding integer and number predicates.
 
-Date operators accept `YYYY-MM-DD` (midnight UTC), `YYYY-MM-DDTHH:mm:ss[.fraction]Z`, or `YYYY-MM-DDTHH:mm:ss[.fraction]±HH:mm`. A fractional part has one or more digits. Numeric offsets are subtracted from the specified time to obtain UTC. Offsets must have hours from `00` through `23` and minutes from `00` through `59`; both `+00:00` and `-00:00` are treated as zero offset. Dates before and after normalization must be in years 1601 through 9999; timestamps without a timezone are not accepted.
+Date operators accept `YYYY-MM-DD` (midnight UTC), `YYYY-MM-DDTHH:mm:ss[.fraction]Z`, or `YYYY-MM-DDTHH:mm:ss[.fraction]В±HH:mm`. A fractional part has one or more digits. Numeric offsets are subtracted from the specified time to obtain UTC. Offsets must have hours from `00` through `23` and minutes from `00` through `59`; both `+00:00` and `-00:00` are treated as zero offset. Dates before and after normalization must be in years 1601 through 9999; timestamps without a timezone are not accepted.
 
 `date-add` preserves the input's fractional digits, including trailing zeros, while adding the amount with AutoHotkey's whole-second `DateAdd` precision. Other date results use `YYYY-MM-DDTHH:mm:ssZ`. `date-diff` accounts for fractions and truncates the difference toward zero to whole seconds, minutes, hours, or days (singular or plural). `unix-timestamp` returns integer seconds since 1970-01-01T00:00:00Z, rounding down to the containing second, including before the epoch; `from-unix-timestamp` accepts integer seconds. `format-date` first normalizes the date to UTC, then applies [AutoHotkey FormatTime](https://www.autohotkey.com/docs/v2/lib/FormatTime.htm) patterns and locale rules. `FormatTime` has no fractional-second token, so the fraction is not included in formatted output.
 
@@ -208,9 +208,9 @@ env := Map(
     "user", Map("profile", Map("name", "Grace")),
     "items", ["tea", "coffee"]
 )
-interpreter.Eval("if $enabled `"yes`" $name", env)
-interpreter.Eval("$user.profile.name", env)
-interpreter.Eval("get $items 2", env)
+evaluator.Eval("if $enabled `"yes`" $name", env)
+evaluator.Eval("$user.profile.name", env)
+evaluator.Eval("get $items 2", env)
 ```
 
 Use `array` to construct arrays in source. Both `get` and dotted symbol paths use AutoHotkey's 1-based array indexing:
@@ -238,8 +238,8 @@ Use `set` to assign variables in the current environment:
 
 ```autohotkey
 context := Map()
-interpreter.Eval("set name = `"Ada`", greeting = concat `"Hello, `" $name", context)
-interpreter.Eval("concat $greeting `"!`"", context) ; "Hello, Ada!"
+evaluator.Eval("set name = `"Ada`", greeting = concat `"Hello, `" $name", context)
+evaluator.Eval("concat $greeting `"!`"", context) ; "Hello, Ada!"
 ```
 
 Block-style `set` is also supported:
@@ -325,11 +325,11 @@ Like `or`, this also returns `nil` for falsey values and for lookup errors such 
 
 ## Common Lisp semantics comparison
 
-This interpreter is Lisp-inspired, but it is not a full Common Lisp implementation. The table below highlights the most important similarities and differences.
+This evaluator is Lisp-inspired, but it is not a full Common Lisp implementation. The table below highlights the most important similarities and differences.
 
-| Topic | This interpreter | Common Lisp |
+| Topic | This evaluator | Common Lisp |
 | --- | --- | --- |
-| Named function definition | `fn name ...` is parsed to an internal `__define-fn` form and registers (or re-registers) a callable operator by name. | `defun` defines/redefines a function in the function namespace. |
+| Named function definition | `fn name ...` is read to an internal `__define-fn` form and registers (or re-registers) a callable operator by name. | `defun` defines/redefines a function in the function namespace. |
 | Redefinition behavior | Repeating the same named `fn` replaces the previous user-defined function (latest wins). | Repeating `defun` for the same name replaces the previous definition (latest wins). |
 | Definition time vs call time | A named `fn` declaration builds a closure when evaluated; later calls use the stored callable and do not rebuild it at each call. | `defun` creates/installs a function object; calls invoke the installed function directly. |
 | Anonymous function evaluation | `fn x ...` creates a function value each time that expression is evaluated. | `lambda` creates a closure when evaluated. |
@@ -352,18 +352,18 @@ Constructor bootstrap example:
 
 ```autohotkey
 #Requires AutoHotkey v2.0
-#Include Interpreter.ahk
+#Include Evaluator.ahk
 
-interpreter := Interpreter(256, "fn add x y + x y`nset base = 10")
-interpreter.Eval("add base 5") ; 15
-interpreter.Eval(["add", 2, 3]) ; 5
+evaluator := Evaluator(256, "fn add x y + x y`nset base = 10")
+evaluator.Eval("add base 5") ; 15
+evaluator.Eval(["add", 2, 3]) ; 5
 ```
 
 Register custom operators through the constructor:
 
 ```autohotkey
 #Requires AutoHotkey v2.0
-#Include Interpreter.ahk
+#Include Evaluator.ahk
 
 PairOperator(left, right) {
     return left "|" right
@@ -374,19 +374,19 @@ AddThreeOperator(a, b, c) {
 }
 
 ; Custom operators
-interpreter := Interpreter(256, Map(
+evaluator := Evaluator(256, Map(
     "pair", PairOperator,
     "sum3", AddThreeOperator
 ))
 
-interpreter.Eval("pair 1 2")   ; "1|2"
-interpreter.Eval("sum3 1 2 3") ; 6
+evaluator.Eval("pair 1 2")   ; "1|2"
+evaluator.Eval("sum3 1 2 3") ; 6
 ```
 
 If you only need custom operators and no initial bindings, a convenience form is also supported:
 
 ```autohotkey
-interpreter := Interpreter(256, Map("pair", PairOperator))
+evaluator := Evaluator(256, Map("pair", PairOperator))
 ```
 
 Validation rules:
@@ -401,7 +401,7 @@ Errors raised during custom operator registration or invocation are typed as `Op
 
 ## Implementation
 
-`Eval` and `CleanCache` are the public methods exposed by an `Interpreter` instance. Its parser, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `if-let`, `if-let-error`, `if-error`, `cond`, `when`, `when-let`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Interpreter failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
+`Eval` and `CleanCache` are the public methods exposed by an `Evaluator` instance. Its reader, evaluator, cache, and builtin registry are held in closures rather than a separately constructible engine class. Special forms (`if`, `if-let`, `if-let-error`, `if-error`, `cond`, `when`, `when-let`, `and`, `or`, `not`, `do`, `let`, `let*`, `func`, `set`, and `get`) control evaluation directly; other operators are dispatched through the builtin registry. Evaluator failures use `EvaluationError`, with the failed expression available in its `expr` property when evaluation has begun.
 
 ## Editor Evaluation Service
 
@@ -421,3 +421,4 @@ powershell -ExecutionPolicy Bypass -File .\RunEditor.ps1 -UseDefaultBrowser
 ## Benchmarking
 
 Run `.\measure-expressions.ps1 -Expression '> 1 1'` to measure repeated evaluations of the supplied prefix expression. Use `-Iterations` and `-Rounds` to adjust the workload. AutoHotkey v2 must be installed or provided with `-AutoHotkeyPath`.
+

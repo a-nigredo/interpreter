@@ -1,9 +1,9 @@
-param(
+﻿param(
     [string]$AutoHotkeyPath
 )
 
 $ErrorActionPreference = 'Stop'
-$testScript = Join-Path $PSScriptRoot 'Interpreter_test.ahk'
+$testScript = Join-Path $PSScriptRoot 'Evaluator_test.ahk'
 $tempRoot = [System.IO.Path]::GetTempPath()
 $runId = [guid]::NewGuid().ToString('N')
 $resultsPath = Join-Path $tempRoot "interpreter-tests-$runId.txt"
@@ -44,12 +44,12 @@ if (-not (Test-Path -LiteralPath $AutoHotkeyPath -PathType Leaf)) {
 }
 
 $caseNames = @(
-    [regex]::Matches((Get-Content -LiteralPath $testScript -Raw), '(?m)^\s*Assert(?:CacheConfiguration|CleanCache|EvalCache|Set|Environment|InterpreterFacade|ConstructorEval|Eval|Throws|EvaluationError|EvaluationPosition|EvaluationCause|ReaderThrows|GetOneThrows|ObjectPassthrough)\("([^"]+)"') |
+    [regex]::Matches((Get-Content -LiteralPath $testScript -Raw), '(?m)^\s*Assert(?:ConstructorEval|Eval|Throws)\("([^"]+)"') |
         ForEach-Object { $_.Groups[1].Value }
 )
 
 try {
-    Write-Host "Running interpreter tests with $AutoHotkeyPath..."
+    Write-Host "Running evaluator tests with $AutoHotkeyPath..."
     # Start-Process -Wait ensures the AHK process has exited and closed the
     # results file before PowerShell reads it. Avoid stdout for test records:
     # GUI-subsystem AutoHotkey builds do not reliably expose redirected stdout.
@@ -163,3 +163,4 @@ finally {
         }
     }
 }
+

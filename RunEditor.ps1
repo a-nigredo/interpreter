@@ -1,4 +1,4 @@
-param(
+﻿param(
     [int]$Port = 8765,
     [string]$AutoHotkeyPath
 )
@@ -133,4 +133,5 @@ if (-not $editorUrl) {
 Write-Host "Opening editor at $editorUrl"
 Start-Process $editorUrl
 Write-Host "RunEditor completed."
+
 

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [int]$Port = 8765,
     [string]$AutoHotkeyPath,
     [int]$EvalTimeoutSeconds = 10,
@@ -197,7 +197,7 @@ function Resolve-ListenerPort
 $ahk = Resolve-AutoHotkeyPath -Candidate $AutoHotkeyPath
 $evalCliPath = Join-Path $PSScriptRoot 'EvalCli.ahk'
 $formatCliPath = Join-Path $PSScriptRoot 'FormatCli.ahk'
-$parseCliPath = Join-Path $PSScriptRoot 'ParseCli.ahk'
+$readCliPath = Join-Path $PSScriptRoot 'ReadCli.ahk'
 if (-not (Test-Path -LiteralPath $evalCliPath -PathType Leaf))
 {
     throw "EvalCli script was not found: $evalCliPath"
@@ -206,9 +206,9 @@ if (-not (Test-Path -LiteralPath $formatCliPath -PathType Leaf))
 {
     throw "FormatCli script was not found: $formatCliPath"
 }
-if (-not (Test-Path -LiteralPath $parseCliPath -PathType Leaf))
+if (-not (Test-Path -LiteralPath $readCliPath -PathType Leaf))
 {
-    throw "ParseCli script was not found: $parseCliPath"
+    throw "ReadCli script was not found: $readCliPath"
 }
 
 $requestedPort = $Port
@@ -229,7 +229,7 @@ if (-not [string]::IsNullOrWhiteSpace($PortFile))
     Set-Content -LiteralPath $PortFile -Value $resolvedPort -NoNewline -Encoding ASCII
 }
 
-Write-Host "Interpreter server is running at http://127.0.0.1:$resolvedPort"
+Write-Host "Evaluator server is running at http://127.0.0.1:$resolvedPort"
 Write-Host "Press Ctrl+C to stop."
 Write-Host "Diagnostics log: $DiagnosticsLogPath"
 Write-DiagnosticLog "Server started on port $resolvedPort"
@@ -361,7 +361,7 @@ try
             Write-JsonResponse -Context $context -Body @{ ok = $true; service = 'eval-server' }
             continue
         }
-        elseif ($request.HttpMethod -eq 'POST' -and ($path -eq '/eval' -or $path -eq '/format' -or $path -eq '/parse'))
+        elseif ($request.HttpMethod -eq 'POST' -and ($path -eq '/eval' -or $path -eq '/format' -or $path -eq '/read'))
         {
             $reader = [System.IO.StreamReader]::new($request.InputStream, $request.ContentEncoding)
             $rawBody = $reader.ReadToEnd()
@@ -520,122 +520,122 @@ try
                 }
             }
 
-            if ($path -eq '/parse')
+            if ($path -eq '/read')
             {
-                Write-DiagnosticLog ("/parse request length=" + $code.Length + " sample='" + (Format-LogText -Text $code -MaxLength 300) + "'")
-                $parseCodePath = Join-Path ([System.IO.Path]::GetTempPath()) ("parse-code-" + [guid]::NewGuid().ToString('N') + '.lisp')
-                $parseResultPath = Join-Path ([System.IO.Path]::GetTempPath()) ("parse-result-" + [guid]::NewGuid().ToString('N') + '.json')
-                $parseStdoutPath = Join-Path ([System.IO.Path]::GetTempPath()) ("parse-stdout-" + [guid]::NewGuid().ToString('N') + '.txt')
-                $parseStderrPath = Join-Path ([System.IO.Path]::GetTempPath()) ("parse-stderr-" + [guid]::NewGuid().ToString('N') + '.txt')
+                Write-DiagnosticLog ("/read request length=" + $code.Length + " sample='" + (Format-LogText -Text $code -MaxLength 300) + "'")
+                $readCodePath = Join-Path ([System.IO.Path]::GetTempPath()) ("read-code-" + [guid]::NewGuid().ToString('N') + '.lisp')
+                $readResultPath = Join-Path ([System.IO.Path]::GetTempPath()) ("read-result-" + [guid]::NewGuid().ToString('N') + '.json')
+                $readStdoutPath = Join-Path ([System.IO.Path]::GetTempPath()) ("read-stdout-" + [guid]::NewGuid().ToString('N') + '.txt')
+                $readStderrPath = Join-Path ([System.IO.Path]::GetTempPath()) ("read-stderr-" + [guid]::NewGuid().ToString('N') + '.txt')
 
                 try
                 {
-                    Set-Content -LiteralPath $parseCodePath -Value $code -Encoding UTF8 -NoNewline
-                    $parseArgs = @('/ErrorStdOut', $parseCliPath, $parseCodePath, $parseResultPath)
-                    $parseProcess = Start-Process -FilePath $ahk -ArgumentList $parseArgs `
+                    Set-Content -LiteralPath $readCodePath -Value $code -Encoding UTF8 -NoNewline
+                    $readArgs = @('/ErrorStdOut', $readCliPath, $readCodePath, $readResultPath)
+                    $readProcess = Start-Process -FilePath $ahk -ArgumentList $readArgs `
                     -PassThru -NoNewWindow `
-                    -RedirectStandardOutput $parseStdoutPath -RedirectStandardError $parseStderrPath
+                    -RedirectStandardOutput $readStdoutPath -RedirectStandardError $readStderrPath
 
-                    $parseTimedOut = $false
+                    $readTimedOut = $false
                     try
                     {
-                        Wait-Process -Id $parseProcess.Id -Timeout $EvalTimeoutSeconds
+                        Wait-Process -Id $readProcess.Id -Timeout $EvalTimeoutSeconds
                     }
                     catch
                     {
-                        $parseTimedOut = $true
-                        Stop-Process -Id $parseProcess.Id -Force -ErrorAction SilentlyContinue
+                        $readTimedOut = $true
+                        Stop-Process -Id $readProcess.Id -Force -ErrorAction SilentlyContinue
                     }
 
-                    $parseStdout = if (Test-Path -LiteralPath $parseStdoutPath)
+                    $readStdout = if (Test-Path -LiteralPath $readStdoutPath)
                     {
-                        Get-Content -LiteralPath $parseStdoutPath -Raw
+                        Get-Content -LiteralPath $readStdoutPath -Raw
                     }
                     else
                     {
                         ''
                     }
-                    $parseStderr = if (Test-Path -LiteralPath $parseStderrPath)
+                    $readStderr = if (Test-Path -LiteralPath $readStderrPath)
                     {
-                        Get-Content -LiteralPath $parseStderrPath -Raw
+                        Get-Content -LiteralPath $readStderrPath -Raw
                     }
                     else
                     {
                         ''
                     }
 
-                    if ($parseTimedOut)
+                    if ($readTimedOut)
                     {
-                        Write-DiagnosticLog "/parse response status=504 reason=timeout"
-                        Write-JsonResponse -Context $context -Body @{ ok = $false; message = "Parse timed out after $EvalTimeoutSeconds second(s)" } -StatusCode 504
+                        Write-DiagnosticLog "/read response status=504 reason=timeout"
+                        Write-JsonResponse -Context $context -Body @{ ok = $false; message = "Read timed out after $EvalTimeoutSeconds second(s)" } -StatusCode 504
                         continue
                     }
 
-                    $parseExitCode = $null
+                    $readExitCode = $null
                     try
                     {
-                        $parseProcess.Refresh()
-                        $parseExitCode = $parseProcess.ExitCode
+                        $readProcess.Refresh()
+                        $readExitCode = $readProcess.ExitCode
                     }
                     catch
                     {
-                        $parseExitCode = $null
+                        $readExitCode = $null
                     }
 
-                    if ($null -ne $parseExitCode -and $parseExitCode -ne 0)
+                    if ($null -ne $readExitCode -and $readExitCode -ne 0)
                     {
-                        Write-DiagnosticLog ("/parse backend exitCode=" + $parseExitCode + " stdout='" + (Format-LogText -Text $parseStdout -MaxLength 500) + "' stderr='" + (Format-LogText -Text $parseStderr -MaxLength 500) + "'")
-                        $details = if ([string]::IsNullOrWhiteSpace($parseStderr))
+                        Write-DiagnosticLog ("/read backend exitCode=" + $readExitCode + " stdout='" + (Format-LogText -Text $readStdout -MaxLength 500) + "' stderr='" + (Format-LogText -Text $readStderr -MaxLength 500) + "'")
+                        $details = if ([string]::IsNullOrWhiteSpace($readStderr))
                         {
-                            if ([string]::IsNullOrWhiteSpace($parseStdout))
+                            if ([string]::IsNullOrWhiteSpace($readStdout))
                             {
-                                "Parse backend failed with exit code $parseExitCode."
+                                "Read backend failed with exit code $readExitCode."
                             }
                             else
                             {
-                                $parseStdout.Trim()
+                                $readStdout.Trim()
                             }
                         }
                         else
                         {
-                            $parseStderr.Trim()
+                            $readStderr.Trim()
                         }
-                        Write-DiagnosticLog ("/parse response status=500 body='" + (Format-LogText -Text $details -MaxLength 500) + "'")
+                        Write-DiagnosticLog ("/read response status=500 body='" + (Format-LogText -Text $details -MaxLength 500) + "'")
                         Write-JsonResponse -Context $context -Body @{ ok = $false; message = $details } -StatusCode 500
                         continue
                     }
 
-                    if (-not (Test-Path -LiteralPath $parseResultPath))
+                    if (-not (Test-Path -LiteralPath $readResultPath))
                     {
-                        Write-DiagnosticLog ("/parse response status=500 reason=missing-output stdout='" + (Format-LogText -Text $parseStdout -MaxLength 500) + "' stderr='" + (Format-LogText -Text $parseStderr -MaxLength 500) + "'")
-                        Write-JsonResponse -Context $context -Body @{ ok = $false; message = 'Parse backend produced no output.' } -StatusCode 500
+                        Write-DiagnosticLog ("/read response status=500 reason=missing-output stdout='" + (Format-LogText -Text $readStdout -MaxLength 500) + "' stderr='" + (Format-LogText -Text $readStderr -MaxLength 500) + "'")
+                        Write-JsonResponse -Context $context -Body @{ ok = $false; message = 'Read backend produced no output.' } -StatusCode 500
                         continue
                     }
 
-                    $parseResult = Get-Content -LiteralPath $parseResultPath -Raw
+                    $readResult = Get-Content -LiteralPath $readResultPath -Raw
                     try
                     {
-                        $parsedPayload = $parseResult | ConvertFrom-Json
+                        $parsedPayload = $readResult | ConvertFrom-Json
                         $statusCode = if ($parsedPayload.ok) { 200 } else { 400 }
-                        Write-DiagnosticLog ("/parse response status=" + $statusCode + " body='" + (Format-LogText -Text $parseResult -MaxLength 500) + "'")
-                        Write-JsonResponse -Context $context -Body $parseResult -StatusCode $statusCode
+                        Write-DiagnosticLog ("/read response status=" + $statusCode + " body='" + (Format-LogText -Text $readResult -MaxLength 500) + "'")
+                        Write-JsonResponse -Context $context -Body $readResult -StatusCode $statusCode
                     }
                     catch
                     {
-                        Write-DiagnosticLog ("/parse response status=500 reason=invalid-json body='" + (Format-LogText -Text $parseResult -MaxLength 500) + "'")
+                        Write-DiagnosticLog ("/read response status=500 reason=invalid-json body='" + (Format-LogText -Text $readResult -MaxLength 500) + "'")
                         Write-JsonResponse -Context $context -Body @{
                             ok = $false
-                            message = 'Parse backend output was not valid JSON'
-                            result = $parseResult
-                            stdout = $parseStdout
-                            stderr = $parseStderr
+                            message = 'Read backend output was not valid JSON'
+                            result = $readResult
+                            stdout = $readStdout
+                            stderr = $readStderr
                         } -StatusCode 500
                     }
                     continue
                 }
                 finally
                 {
-                    foreach ($pathToRemove in @($parseCodePath, $parseResultPath, $parseStdoutPath, $parseStderrPath))
+                    foreach ($pathToRemove in @($readCodePath, $readResultPath, $readStdoutPath, $readStderrPath))
                     {
                         if (Test-Path -LiteralPath $pathToRemove)
                         {
@@ -771,6 +771,7 @@ finally
     }
     $listener.Close()
 }
+
 
 
 

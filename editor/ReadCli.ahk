@@ -1,5 +1,5 @@
-#Requires AutoHotkey v2.0
-#Include ../Parser.ahk
+﻿#Requires AutoHotkey v2.0
+#Include ../Reader.ahk
 
 JsonEscape(text) {
     text := StrReplace(text, "\\", "\\\\")
@@ -61,7 +61,7 @@ Emit(path, payload) {
 }
 
 if (A_Args.Length < 1) {
-    Emit("", Map("ok", false, "message", "Usage: ParseCli.ahk <code-file-path> [output-file-path]"))
+    Emit("", Map("ok", false, "message", "Usage: ReadCli.ahk <code-file-path> [output-file-path]"))
     ExitApp(2)
 }
 
@@ -75,7 +75,7 @@ if !FileExist(codePath) {
 code := FileRead(codePath, "UTF-8")
 
 try {
-    Parser.Parse(code)
+    Reader.Read(code)
     Emit(outputPath, Map("ok", true, "message", "Parse OK"))
     ExitApp(0)
 } catch as err {
@@ -89,4 +89,5 @@ try {
     Emit(outputPath, payload)
     ExitApp(0)
 }
+
 

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
     [string]$Expression,
@@ -64,7 +64,7 @@ try {
 
     iterations := __ITERATIONS__
     rounds := __ROUNDS__
-    lisp := Interpreter()
+    lisp := Evaluator()
     evalEnv := Map()
 
     Loop rounds
@@ -85,7 +85,7 @@ _Measure(expression, roundNumber, iterations, lisp, environment, resultsPath) {
 }
 '@
 
-$scriptContent = $scriptContent.Replace('__INTERPRETER_PATH__', (Join-Path $PSScriptRoot 'Interpreter.ahk'))
+$scriptContent = $scriptContent.Replace('__INTERPRETER_PATH__', (Join-Path $PSScriptRoot 'Evaluator.ahk'))
 $scriptContent = $scriptContent.Replace('__ITERATIONS__', $Iterations.ToString())
 $scriptContent = $scriptContent.Replace('__ROUNDS__', $Rounds.ToString())
 
@@ -158,3 +158,4 @@ finally {
         }
     }
 }
+

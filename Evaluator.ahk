@@ -1,7 +1,7 @@
-; A small Lisp-like interpreter for AutoHotkey v2.
+﻿; A small Lisp-like evaluator for AutoHotkey v2.
 ; See README.md for syntax and examples.
 
-#Include Parser.ahk
+#Include Reader.ahk
 
 class EvaluationError extends Error {
     __New(message, expr := unset, cause := unset, location := unset) {
@@ -61,7 +61,7 @@ class LambdaFunction {
     }
 }
 
-class Interpreter {
+class Evaluator {
     static _OperatorAdd := "+"
     static _OperatorSubtract := "-"
     static _OperatorMultiply := "*"
@@ -145,7 +145,7 @@ class Interpreter {
         this.DefineProp("Eval", {Call: Evaluate})
         this.DefineProp("CleanCache", {Call: CleanCache})
 
-        ; Convenience: allow Interpreter(cacheSize, Map("op", callback))
+        ; Convenience: allow Evaluator(cacheSize, Map("op", callback))
         if !IsSet(customOperators) && IsSet(initialBindings) && (initialBindings is Map) {
             customOperators := initialBindings
             initialBindings := unset
@@ -155,68 +155,68 @@ class Interpreter {
         ; implementation, and adding a builtin does not require extending Apply's
         ; dispatch logic.
         builtins := Map(
-            Interpreter._OperatorAdd, _BuiltinAdd,
-            Interpreter._OperatorSubtract, _BuiltinSubtract,
-            Interpreter._OperatorMultiply, _BuiltinMultiply,
-            Interpreter._OperatorDivide, _BuiltinDivide,
-            Interpreter._OperatorModulo, _BuiltinModulo,
-            Interpreter._OperatorFloor, _BuiltinFloor,
-            Interpreter._OperatorCeil, _BuiltinCeil,
-            Interpreter._OperatorRound, _BuiltinRound,
-            Interpreter._OperatorAbs, _BuiltinAbs,
-            Interpreter._OperatorSqrt, _BuiltinSqrt,
-            Interpreter._OperatorPow, _BuiltinPow,
-            Interpreter._OperatorMin, _BuiltinMin,
-            Interpreter._OperatorMax, _BuiltinMax,
-            Interpreter._OperatorNow, _BuiltinNow,
-            Interpreter._OperatorDateAdd, _BuiltinDateAdd,
-            Interpreter._OperatorDateDiff, _BuiltinDateDiff,
-            Interpreter._OperatorFormatDate, _BuiltinFormatDate,
-            Interpreter._OperatorUnixTimestamp, _BuiltinUnixTimestamp,
-            Interpreter._OperatorFromUnixTimestamp, _BuiltinFromUnixTimestamp,
-            Interpreter._OperatorEqual, _BuiltinEqual,
-            Interpreter._OperatorEqualAlias, _BuiltinEqual,
-            Interpreter._OperatorNotEqual, _BuiltinNotEqual,
-            Interpreter._OperatorNotEqualAlias, _BuiltinNotEqual,
-            Interpreter._OperatorLessThan, _BuiltinLessThan,
-            Interpreter._OperatorLessThanOrEqual, _BuiltinLessThanOrEqual,
-            Interpreter._OperatorGreaterThan, _BuiltinGreaterThan,
-            Interpreter._OperatorGreaterThanOrEqual, _BuiltinGreaterThanOrEqual,
-            Interpreter._OperatorConcat, _BuiltinConcat,
-            Interpreter._OperatorJoin, _BuiltinJoin,
-            Interpreter._OperatorSplit, _BuiltinSplit,
-            Interpreter._OperatorArray, _BuiltinArray,
-            Interpreter._OperatorDict, _BuiltinDict,
-            Interpreter._OperatorFirst, _BuiltinFirst,
-            Interpreter._OperatorLast, _BuiltinLast,
-            Interpreter._OperatorLength, _BuiltinLength,
-            Interpreter._OperatorMatch, _BuiltinMatch,
-            Interpreter._OperatorSubstr, _BuiltinSubstr,
-            Interpreter._OperatorUpper, _BuiltinUpper,
-            Interpreter._OperatorLower, _BuiltinLower,
-            Interpreter._OperatorTrim, _BuiltinTrim,
-            Interpreter._OperatorReplace, _BuiltinReplace,
-            Interpreter._OperatorReplaceRegex, _BuiltinReplaceRegex,
-            Interpreter._OperatorStartsWith, _BuiltinStartsWith,
-            Interpreter._OperatorEndsWith, _BuiltinEndsWith,
-            Interpreter._OperatorIndexOf, _BuiltinIndexOf,
-            Interpreter._OperatorLastIndexOf, _BuiltinLastIndexOf,
-            Interpreter._OperatorStripPrefix, _BuiltinStripPrefix,
-            Interpreter._OperatorStripSuffix, _BuiltinStripSuffix,
-            Interpreter._OperatorContains, _BuiltinContains,
-            Interpreter._OperatorSameArray, _BuiltinSameArray,
-            Interpreter._OperatorSameElements, _BuiltinSameElements,
-            Interpreter._OperatorSubset, _BuiltinSubset,
-            Interpreter._OperatorMap, _BuiltinMap,
-            Interpreter._OperatorFilter, _BuiltinFilter,
-            Interpreter._OperatorReduce, _BuiltinReduce,
-            Interpreter._OperatorDistinct, _BuiltinDistinct,
-            Interpreter._OperatorIn, _BuiltinContains,
-            Interpreter._OperatorNumberType, _BuiltinNumberType,
-            Interpreter._OperatorIntegerType, _BuiltinIntegerType,
-            Interpreter._OperatorFloatType, _BuiltinFloatType,
-            Interpreter._OperatorStringType, _BuiltinStringType,
-            Interpreter._OperatorArrayType, _BuiltinArrayType
+            Evaluator._OperatorAdd, _BuiltinAdd,
+            Evaluator._OperatorSubtract, _BuiltinSubtract,
+            Evaluator._OperatorMultiply, _BuiltinMultiply,
+            Evaluator._OperatorDivide, _BuiltinDivide,
+            Evaluator._OperatorModulo, _BuiltinModulo,
+            Evaluator._OperatorFloor, _BuiltinFloor,
+            Evaluator._OperatorCeil, _BuiltinCeil,
+            Evaluator._OperatorRound, _BuiltinRound,
+            Evaluator._OperatorAbs, _BuiltinAbs,
+            Evaluator._OperatorSqrt, _BuiltinSqrt,
+            Evaluator._OperatorPow, _BuiltinPow,
+            Evaluator._OperatorMin, _BuiltinMin,
+            Evaluator._OperatorMax, _BuiltinMax,
+            Evaluator._OperatorNow, _BuiltinNow,
+            Evaluator._OperatorDateAdd, _BuiltinDateAdd,
+            Evaluator._OperatorDateDiff, _BuiltinDateDiff,
+            Evaluator._OperatorFormatDate, _BuiltinFormatDate,
+            Evaluator._OperatorUnixTimestamp, _BuiltinUnixTimestamp,
+            Evaluator._OperatorFromUnixTimestamp, _BuiltinFromUnixTimestamp,
+            Evaluator._OperatorEqual, _BuiltinEqual,
+            Evaluator._OperatorEqualAlias, _BuiltinEqual,
+            Evaluator._OperatorNotEqual, _BuiltinNotEqual,
+            Evaluator._OperatorNotEqualAlias, _BuiltinNotEqual,
+            Evaluator._OperatorLessThan, _BuiltinLessThan,
+            Evaluator._OperatorLessThanOrEqual, _BuiltinLessThanOrEqual,
+            Evaluator._OperatorGreaterThan, _BuiltinGreaterThan,
+            Evaluator._OperatorGreaterThanOrEqual, _BuiltinGreaterThanOrEqual,
+            Evaluator._OperatorConcat, _BuiltinConcat,
+            Evaluator._OperatorJoin, _BuiltinJoin,
+            Evaluator._OperatorSplit, _BuiltinSplit,
+            Evaluator._OperatorArray, _BuiltinArray,
+            Evaluator._OperatorDict, _BuiltinDict,
+            Evaluator._OperatorFirst, _BuiltinFirst,
+            Evaluator._OperatorLast, _BuiltinLast,
+            Evaluator._OperatorLength, _BuiltinLength,
+            Evaluator._OperatorMatch, _BuiltinMatch,
+            Evaluator._OperatorSubstr, _BuiltinSubstr,
+            Evaluator._OperatorUpper, _BuiltinUpper,
+            Evaluator._OperatorLower, _BuiltinLower,
+            Evaluator._OperatorTrim, _BuiltinTrim,
+            Evaluator._OperatorReplace, _BuiltinReplace,
+            Evaluator._OperatorReplaceRegex, _BuiltinReplaceRegex,
+            Evaluator._OperatorStartsWith, _BuiltinStartsWith,
+            Evaluator._OperatorEndsWith, _BuiltinEndsWith,
+            Evaluator._OperatorIndexOf, _BuiltinIndexOf,
+            Evaluator._OperatorLastIndexOf, _BuiltinLastIndexOf,
+            Evaluator._OperatorStripPrefix, _BuiltinStripPrefix,
+            Evaluator._OperatorStripSuffix, _BuiltinStripSuffix,
+            Evaluator._OperatorContains, _BuiltinContains,
+            Evaluator._OperatorSameArray, _BuiltinSameArray,
+            Evaluator._OperatorSameElements, _BuiltinSameElements,
+            Evaluator._OperatorSubset, _BuiltinSubset,
+            Evaluator._OperatorMap, _BuiltinMap,
+            Evaluator._OperatorFilter, _BuiltinFilter,
+            Evaluator._OperatorReduce, _BuiltinReduce,
+            Evaluator._OperatorDistinct, _BuiltinDistinct,
+            Evaluator._OperatorIn, _BuiltinContains,
+            Evaluator._OperatorNumberType, _BuiltinNumberType,
+            Evaluator._OperatorIntegerType, _BuiltinIntegerType,
+            Evaluator._OperatorFloatType, _BuiltinFloatType,
+            Evaluator._OperatorStringType, _BuiltinStringType,
+            Evaluator._OperatorArrayType, _BuiltinArrayType
         )
         builtinOperators := Map()
         for opName, _ in builtins
@@ -286,12 +286,12 @@ class Interpreter {
                 return _GetOrParseExpression(items[1])
             formItems := []
             if (items.Length = 0)
-                return SyntaxForm(formItems)
+                return SExpression(formItems)
             if !(items[1] is String)
                 throw EvaluationError("An expression array must start with an operator string.")
             _ValidateOperatorName(items[1])
             if (SubStr(items[1], 1, 1) = "$")
-                formItems.Push(Parser.Parse(items[1]))
+                formItems.Push(Reader.Read(items[1]))
             else
                 formItems.Push(items[1])
             index := 2
@@ -302,7 +302,7 @@ class Interpreter {
                     index += 1
                     continue
                 }
-                if ((items[1] = Interpreter._FormLet || items[1] = Interpreter._FormLetSequential)
+                if ((items[1] = Evaluator._FormLet || items[1] = Evaluator._FormLetSequential)
                     && index = 2 && item is Array) {
                     bindings := []
                     for bindingIndex, bindingItem in item {
@@ -315,11 +315,11 @@ class Interpreter {
                         }
                         bindings.Push(bindingItem)
                     }
-                    formItems.Push(SyntaxForm(bindings))
+                    formItems.Push(SExpression(bindings))
                     index += 1
                     continue
                 }
-                if ((items[1] = Interpreter._FormIfLet || items[1] = Interpreter._FormIfLetError)
+                if ((items[1] = Evaluator._FormIfLet || items[1] = Evaluator._FormIfLetError)
                     && index = 2 && item is Array) {
                     if (item.Length != 2)
                         throw EvaluationError(items[1] " expression arrays require a [name, value] binding pair.")
@@ -330,11 +330,11 @@ class Interpreter {
                     else if (bindingValue is String
                         && SubStr(bindingValue, 1, 1) = LanguageConstants.OpeningParenthesis)
                         bindingValue := _GetOrParseExpression(bindingValue)
-                    formItems.Push(SyntaxForm([bindingName, bindingValue]))
+                    formItems.Push(SExpression([bindingName, bindingValue]))
                     index += 1
                     continue
                 }
-                if (items[1] = Interpreter._FormWhenLet && index = 2 && item is Array) {
+                if (items[1] = Evaluator._FormWhenLet && index = 2 && item is Array) {
                     if (item.Length != 2)
                         throw EvaluationError("when-let expression arrays require a [name, value] binding pair.")
                     bindingName := item[1]
@@ -344,16 +344,16 @@ class Interpreter {
                     else if (bindingValue is String
                         && SubStr(bindingValue, 1, 1) = LanguageConstants.OpeningParenthesis)
                         bindingValue := _GetOrParseExpression(bindingValue)
-                    formItems.Push(SyntaxForm([bindingName, bindingValue]))
+                    formItems.Push(SExpression([bindingName, bindingValue]))
                     index += 1
                     continue
                 }
-                if (items[1] = Interpreter._FormFunc && index = 2 && item is Array) {
-                    formItems.Push(SyntaxForm(item))
+                if (items[1] = Evaluator._FormFunc && index = 2 && item is Array) {
+                    formItems.Push(SExpression(item))
                     index += 1
                     continue
                 }
-                if (items[1] = Interpreter._FormCond) {
+                if (items[1] = Evaluator._FormCond) {
                     if !(item is Array) || item.Length = 0
                         throw EvaluationError("cond expression arrays require non-empty clause arrays.")
                     clauseItems := []
@@ -362,7 +362,7 @@ class Interpreter {
                             clauseItem := _BuildArrayExpression(clauseItem)
                         clauseItems.Push(clauseItem)
                     }
-                    formItems.Push(SyntaxForm(clauseItems))
+                    formItems.Push(SExpression(clauseItems))
                     index += 1
                     continue
                 }
@@ -371,7 +371,7 @@ class Interpreter {
                 formItems.Push(item)
                 index += 1
             }
-            return SyntaxForm(formItems)
+            return SExpression(formItems)
         }
 
         _ValidateOperatorName(value) {
@@ -388,8 +388,8 @@ class Interpreter {
 
         _Parse(source) {
             try {
-                return Parser.Parse(source)
-            } catch ParseError as err {
+                return Reader.Read(source)
+            } catch ReadError as err {
                 if (err.HasOwnProp("position") && err.HasOwnProp("sourceExpression"))
                     throw EvaluationError(err.Message, source, err,
                         {position: err.position, source: err.sourceExpression})
@@ -460,7 +460,7 @@ class Interpreter {
         }
 
         _EvaluateExpression(expr, env) {
-            if (expr is SyntaxForm)
+            if (expr is SExpression)
                 return _EvaluateForm(expr.items, env)
             return _EvaluateAtom(expr, env)
         }
@@ -509,7 +509,7 @@ class Interpreter {
                 if (placeholderCount != 1)
                     throw EvaluationError("Shorthand function expects exactly one placeholder: $")
                 parameter := "__arg"
-                rewritten := SyntaxForm(_ReplaceDirectPlaceholders(items, parameter))
+                rewritten := SExpression(_ReplaceDirectPlaceholders(items, parameter))
                 return LambdaFunction([parameter], [rewritten], _CopyEnvironment(env))
             }
             head := items[1]
@@ -596,48 +596,48 @@ class Interpreter {
         }
 
         _IsSpecialForm(name) {
-            return name = Interpreter._FormDefine
-                || name = Interpreter._FormIf
-                || name = Interpreter._FormIfLet
-                || name = Interpreter._FormIfLetError
-                || name = Interpreter._FormIfError
-                || name = Interpreter._FormCond
-                || name = Interpreter._FormWhen
-                || name = Interpreter._FormWhenLet
-                || name = Interpreter._FormDo
-                || name = Interpreter._FormLet
-                || name = Interpreter._FormLetSequential
-                || name = Interpreter._FormFunc
-                || name = Interpreter._FormAnd
+            return name = Evaluator._FormDefine
+                || name = Evaluator._FormIf
+                || name = Evaluator._FormIfLet
+                || name = Evaluator._FormIfLetError
+                || name = Evaluator._FormIfError
+                || name = Evaluator._FormCond
+                || name = Evaluator._FormWhen
+                || name = Evaluator._FormWhenLet
+                || name = Evaluator._FormDo
+                || name = Evaluator._FormLet
+                || name = Evaluator._FormLetSequential
+                || name = Evaluator._FormFunc
+                || name = Evaluator._FormAnd
                 || name = LanguageConstants.FormOr
-                || name = Interpreter._FormNot
-                || name = Interpreter._OperatorGet
-                || name = Interpreter._FormSet
+                || name = Evaluator._FormNot
+                || name = Evaluator._OperatorGet
+                || name = Evaluator._FormSet
         }
 
         _EvaluateSpecialForm(op, items, env) {
-            if (op = Interpreter._FormDefine)
+            if (op = Evaluator._FormDefine)
                 return _EvaluateDefine(items, env)
-            if (op = Interpreter._FormIf) {
-                _RequireCount(items, 4, Interpreter._FormIf)
+            if (op = Evaluator._FormIf) {
+                _RequireCount(items, 4, Evaluator._FormIf)
                 condition := _Evaluate(items[2], env)
                 return _Truthy(condition) ? _Evaluate(items[3], env) : _Evaluate(items[4], env)
             }
-            if (op = Interpreter._FormIfLet)
+            if (op = Evaluator._FormIfLet)
                 return _EvaluateIfLet(items, env)
-            if (op = Interpreter._FormIfLetError)
+            if (op = Evaluator._FormIfLetError)
                 return _EvaluateIfLetError(items, env)
-            if (op = Interpreter._FormIfError) {
-                _RequireCount(items, 3, Interpreter._FormIfError)
+            if (op = Evaluator._FormIfError) {
+                _RequireCount(items, 3, Evaluator._FormIfError)
                 try
                     return _Evaluate(items[2], env)
                 catch
                     return _Evaluate(items[3], env)
             }
-            if (op = Interpreter._FormCond)
+            if (op = Evaluator._FormCond)
                 return _EvaluateCond(items, env)
-            if (op = Interpreter._FormWhen) {
-                _RequireAtLeast(items, 2, Interpreter._FormWhen)
+            if (op = Evaluator._FormWhen) {
+                _RequireAtLeast(items, 2, Evaluator._FormWhen)
                 condition := _Evaluate(items[2], env)
                 if !_Truthy(condition)
                     return false
@@ -649,17 +649,17 @@ class Interpreter {
                 }
                 return result
             }
-            if (op = Interpreter._FormWhenLet)
+            if (op = Evaluator._FormWhenLet)
                 return _EvaluateWhenLet(items, env)
-            if (op = Interpreter._FormDo)
+            if (op = Evaluator._FormDo)
                 return _EvaluateBody(items, 2, env)
-            if (op = Interpreter._FormLet)
+            if (op = Evaluator._FormLet)
                 return _EvaluateLet(items, env)
-            if (op = Interpreter._FormLetSequential)
+            if (op = Evaluator._FormLetSequential)
                 return _EvaluateLetSequential(items, env)
-            if (op = Interpreter._FormFunc)
+            if (op = Evaluator._FormFunc)
                 return _EvaluateFunc(items, env)
-            if (op = Interpreter._FormAnd) {
+            if (op = Evaluator._FormAnd) {
                 result := true
                 for index, item in items {
                     if (index = 1)
@@ -691,19 +691,19 @@ class Interpreter {
                 }
                 return result
             }
-            if (op = Interpreter._FormNot) {
-                _RequireCount(items, 2, Interpreter._FormNot)
+            if (op = Evaluator._FormNot) {
+                _RequireCount(items, 2, Evaluator._FormNot)
                 condition := _Evaluate(items[2], env)
                 return !_Truthy(condition)
             }
-            if (op = Interpreter._OperatorGet) {
+            if (op = Evaluator._OperatorGet) {
                 if (items.Length != 3)
                     throw EvaluationError(op " expects a value, a key/path")
                 target := _Evaluate(items[2], env)
                 path := _Evaluate(items[3], env)
                 return _GetPath(target, path)
             }
-            if (op = Interpreter._FormSet)
+            if (op = Evaluator._FormSet)
                 return _EvaluateSet(items, env)
             throw EvaluationError("Unknown special form: " op)
         }
@@ -719,10 +719,10 @@ class Interpreter {
         }
 
         _EvaluateIfLet(items, env) {
-            op := Interpreter._FormIfLet
+            op := Evaluator._FormIfLet
             _RequireCount(items, 4, op)
             binding := items[2]
-            if !(binding is SyntaxForm) || binding.items.Length != 2
+            if !(binding is SExpression) || binding.items.Length != 2
                 throw EvaluationError(op " expects a (name value) binding pair")
 
             name := _GetBindingName(binding.items[1], op)
@@ -736,10 +736,10 @@ class Interpreter {
         }
 
         _EvaluateIfLetError(items, env) {
-            op := Interpreter._FormIfLetError
+            op := Evaluator._FormIfLetError
             _RequireCount(items, 4, op)
             binding := items[2]
-            if !(binding is SyntaxForm) || binding.items.Length != 2
+            if !(binding is SExpression) || binding.items.Length != 2
                 throw EvaluationError(op " expects a (name value) binding pair")
 
             name := _GetBindingName(binding.items[1], op)
@@ -757,10 +757,10 @@ class Interpreter {
         }
 
         _EvaluateWhenLet(items, env) {
-            op := Interpreter._FormWhenLet
+            op := Evaluator._FormWhenLet
             _RequireAtLeast(items, 2, op)
             binding := items[2]
-            if !(binding is SyntaxForm) || binding.items.Length != 2
+            if !(binding is SExpression) || binding.items.Length != 2
                 throw EvaluationError(op " expects a (name value) binding pair")
 
             name := _GetBindingName(binding.items[1], op)
@@ -774,27 +774,27 @@ class Interpreter {
         }
 
         _EvaluateLet(items, env) {
-            _RequireAtLeast(items, 2, Interpreter._FormLet)
+            _RequireAtLeast(items, 2, Evaluator._FormLet)
             bindings := items[2]
-            if !(bindings is SyntaxForm)
-                throw EvaluationError(Interpreter._FormLet " expects a binding list")
+            if !(bindings is SExpression)
+                throw EvaluationError(Evaluator._FormLet " expects a binding list")
 
             names := []
             values := []
             bindingItems := bindings.items
             if (Mod(bindingItems.Length, 2) != 0)
-                throw EvaluationError(Interpreter._FormLet " expects alternating names and values")
+                throw EvaluationError(Evaluator._FormLet " expects alternating names and values")
 
             index := 1
             while (index <= bindingItems.Length) {
                 nameExpr := bindingItems[index]
                 valueExpr := bindingItems[index + 1]
-                if (nameExpr is SyntaxForm)
-                    throw EvaluationError(Interpreter._FormLet " expects alternating names and values")
-                name := _GetBindingName(nameExpr, Interpreter._FormLet)
+                if (nameExpr is SExpression)
+                    throw EvaluationError(Evaluator._FormLet " expects alternating names and values")
+                name := _GetBindingName(nameExpr, Evaluator._FormLet)
                 for existingName in names {
                     if (existingName = name)
-                        throw EvaluationError(Interpreter._FormLet " binding names must be unique: " name)
+                        throw EvaluationError(Evaluator._FormLet " binding names must be unique: " name)
                 }
                 names.Push(name)
                 values.Push(_Evaluate(valueExpr, env))
@@ -808,10 +808,10 @@ class Interpreter {
         }
 
         _EvaluateLetSequential(items, env) {
-            op := Interpreter._FormLetSequential
+            op := Evaluator._FormLetSequential
             _RequireAtLeast(items, 2, op)
             bindings := items[2]
-            if !(bindings is SyntaxForm)
+            if !(bindings is SExpression)
                 throw EvaluationError(op " expects a binding list")
             bindingItems := bindings.items
             if (Mod(bindingItems.Length, 2) != 0)
@@ -821,7 +821,7 @@ class Interpreter {
             index := 1
             while (index <= bindingItems.Length) {
                 nameExpr := bindingItems[index]
-                if (nameExpr is SyntaxForm)
+                if (nameExpr is SExpression)
                     throw EvaluationError(op " expects alternating names and values")
                 name := _GetBindingName(nameExpr, op)
                 value := _Evaluate(bindingItems[index + 1], scope)
@@ -835,18 +835,18 @@ class Interpreter {
         }
 
         _EvaluateFunc(items, env) {
-            _RequireAtLeast(items, 3, Interpreter._FormFunc)
+            _RequireAtLeast(items, 3, Evaluator._FormFunc)
             parameterForm := items[2]
-            if !(parameterForm is SyntaxForm)
-                throw EvaluationError(Interpreter._FormFunc " expects a parameter list")
+            if !(parameterForm is SExpression)
+                throw EvaluationError(Evaluator._FormFunc " expects a parameter list")
             variadic := parameterForm.HasOwnProp("variadic") && parameterForm.variadic
 
             parameters := []
             for parameter in parameterForm.items {
-                name := _GetBindingName(parameter, Interpreter._FormFunc)
+                name := _GetBindingName(parameter, Evaluator._FormFunc)
                 for existingName in parameters {
                     if (existingName = name)
-                        throw EvaluationError(Interpreter._FormFunc " parameter names must be unique: " name)
+                        throw EvaluationError(Evaluator._FormFunc " parameter names must be unique: " name)
                 }
                 parameters.Push(name)
             }
@@ -860,7 +860,7 @@ class Interpreter {
         }
 
         _EvaluateDefine(items, env) {
-            op := Interpreter._FormDefine
+            op := Evaluator._FormDefine
             _RequireCount(items, 3, op)
             name := _GetBindingName(items[2], op)
             if builtinOperators.Has(name)
@@ -900,8 +900,8 @@ class Interpreter {
             index := 2
             while (index <= items.Length) {
                 clause := items[index]
-                if !(clause is SyntaxForm) || clause.items.Length = 0
-                    throw EvaluationError(Interpreter._FormCond " expects each clause to contain a test")
+                if !(clause is SExpression) || clause.items.Length = 0
+                    throw EvaluationError(Evaluator._FormCond " expects each clause to contain a test")
 
                 test := _Evaluate(clause.items[1], env)
                 if _Truthy(test) {
@@ -922,14 +922,14 @@ class Interpreter {
 
         _EvaluateSet(items, env) {
             if !(env is Map) && !(IsObject(env) && Type(env) = "Object")
-                throw EvaluationError(Interpreter._FormSet " requires a Map or object context")
+                throw EvaluationError(Evaluator._FormSet " requires a Map or object context")
             index := 2
             while (index <= items.Length) {
                 binding := items[index]
-                if !(binding is SyntaxForm) || binding.items.Length != 2
-                    throw EvaluationError(Interpreter._FormSet " expects each binding to contain a name and one value expression")
+                if !(binding is SExpression) || binding.items.Length != 2
+                    throw EvaluationError(Evaluator._FormSet " expects each binding to contain a name and one value expression")
 
-                name := _GetBindingName(binding.items[1], Interpreter._FormSet)
+                name := _GetBindingName(binding.items[1], Evaluator._FormSet)
 
                 value := _Evaluate(binding.items[2], env)
                 if (value is LambdaFunction && builtinOperators.Has(name))
@@ -1029,7 +1029,7 @@ class Interpreter {
         }
 
         _BuiltinAdd(args) {
-            _RequireAtLeast(args, 1, Interpreter._OperatorAdd)
+            _RequireAtLeast(args, 1, Evaluator._OperatorAdd)
             value := 0
             for item in args
                 value += _Number(item)
@@ -1037,7 +1037,7 @@ class Interpreter {
         }
 
         _BuiltinSubtract(args) {
-            _RequireAtLeast(args, 1, Interpreter._OperatorSubtract)
+            _RequireAtLeast(args, 1, Evaluator._OperatorSubtract)
             value := _Number(args[1])
             if (args.Length = 1)
                 return -value
@@ -1050,7 +1050,7 @@ class Interpreter {
         }
 
         _BuiltinMultiply(args) {
-            _RequireAtLeast(args, 1, Interpreter._OperatorMultiply)
+            _RequireAtLeast(args, 1, Evaluator._OperatorMultiply)
             value := 1
             for item in args
                 value *= _Number(item)
@@ -1058,7 +1058,7 @@ class Interpreter {
         }
 
         _BuiltinDivide(args) {
-            _RequireAtLeast(args, 2, Interpreter._OperatorDivide)
+            _RequireAtLeast(args, 2, Evaluator._OperatorDivide)
             value := _Number(args[1])
             index := 2
             while (index <= args.Length) {
@@ -1072,45 +1072,45 @@ class Interpreter {
         }
 
         _BuiltinModulo(args) {
-            _RequireCount(args, 2, Interpreter._OperatorModulo)
+            _RequireCount(args, 2, Evaluator._OperatorModulo)
             return Mod(_Number(args[1]), _Number(args[2]))
         }
 
         _BuiltinFloor(args) {
-            _RequireCount(args, 1, Interpreter._OperatorFloor)
+            _RequireCount(args, 1, Evaluator._OperatorFloor)
             return Floor(_Number(args[1]))
         }
 
         _BuiltinCeil(args) {
-            _RequireCount(args, 1, Interpreter._OperatorCeil)
+            _RequireCount(args, 1, Evaluator._OperatorCeil)
             return Ceil(_Number(args[1]))
         }
 
         _BuiltinRound(args) {
             if (args.Length < 1 || args.Length > 2)
-                throw EvaluationError(Interpreter._OperatorRound " expects 1 or 2 arguments")
+                throw EvaluationError(Evaluator._OperatorRound " expects 1 or 2 arguments")
             value := _Number(args[1])
-            digits := args.Length = 2 ? _RequireInteger(args[2], Interpreter._OperatorRound, "digits") : 0
+            digits := args.Length = 2 ? _RequireInteger(args[2], Evaluator._OperatorRound, "digits") : 0
             return Round(value, digits) + 0
         }
 
         _BuiltinAbs(args) {
-            _RequireCount(args, 1, Interpreter._OperatorAbs)
+            _RequireCount(args, 1, Evaluator._OperatorAbs)
             return Abs(_Number(args[1]))
         }
 
         _BuiltinSqrt(args) {
-            _RequireCount(args, 1, Interpreter._OperatorSqrt)
+            _RequireCount(args, 1, Evaluator._OperatorSqrt)
             return Sqrt(_Number(args[1]))
         }
 
         _BuiltinPow(args) {
-            _RequireCount(args, 2, Interpreter._OperatorPow)
+            _RequireCount(args, 2, Evaluator._OperatorPow)
             return _Number(args[1]) ** _Number(args[2])
         }
 
         _BuiltinMin(args) {
-            _RequireAtLeast(args, 1, Interpreter._OperatorMin)
+            _RequireAtLeast(args, 1, Evaluator._OperatorMin)
             value := _Number(args[1])
             for item in args
                 value := Min(value, _Number(item))
@@ -1118,7 +1118,7 @@ class Interpreter {
         }
 
         _BuiltinMax(args) {
-            _RequireAtLeast(args, 1, Interpreter._OperatorMax)
+            _RequireAtLeast(args, 1, Evaluator._OperatorMax)
             value := _Number(args[1])
             for item in args
                 value := Max(value, _Number(item))
@@ -1126,23 +1126,23 @@ class Interpreter {
         }
 
         _BuiltinNow(args) {
-            _RequireCount(args, 0, Interpreter._OperatorNow)
+            _RequireCount(args, 0, Evaluator._OperatorNow)
             return _FormatUtcDate(A_NowUTC)
         }
 
         _BuiltinDateAdd(args) {
-            _RequireCount(args, 3, Interpreter._OperatorDateAdd)
-            date := _ParseUtcDate(args[1], Interpreter._OperatorDateAdd)
+            _RequireCount(args, 3, Evaluator._OperatorDateAdd)
+            date := _ParseUtcDate(args[1], Evaluator._OperatorDateAdd)
             amount := _Number(args[2])
-            unit := _DateUnit(args[3], Interpreter._OperatorDateAdd)
+            unit := _DateUnit(args[3], Evaluator._OperatorDateAdd)
             return _FormatUtcDate(DateAdd(date.timestamp, amount, unit), date.fraction)
         }
 
         _BuiltinDateDiff(args) {
-            _RequireCount(args, 3, Interpreter._OperatorDateDiff)
-            first := _ParseUtcDate(args[1], Interpreter._OperatorDateDiff)
-            second := _ParseUtcDate(args[2], Interpreter._OperatorDateDiff)
-            unit := _DateUnit(args[3], Interpreter._OperatorDateDiff)
+            _RequireCount(args, 3, Evaluator._OperatorDateDiff)
+            first := _ParseUtcDate(args[1], Evaluator._OperatorDateDiff)
+            second := _ParseUtcDate(args[2], Evaluator._OperatorDateDiff)
+            unit := _DateUnit(args[3], Evaluator._OperatorDateDiff)
             seconds := DateDiff(first.timestamp, second.timestamp, "Seconds")
             fractionOrder := StrCompare(RTrim(first.fraction, "0"), RTrim(second.fraction, "0"), true)
             if (seconds > 0 && fractionOrder < 0)
@@ -1156,25 +1156,25 @@ class Interpreter {
 
         _BuiltinFormatDate(args) {
             if (args.Length < 1 || args.Length > 2)
-                throw EvaluationError(Interpreter._OperatorFormatDate " expects 1 or 2 arguments")
-            date := _ParseUtcDate(args[1], Interpreter._OperatorFormatDate)
-            format := args.Length = 2 ? _RequireString(args[2], Interpreter._OperatorFormatDate, "format") : ""
+                throw EvaluationError(Evaluator._OperatorFormatDate " expects 1 or 2 arguments")
+            date := _ParseUtcDate(args[1], Evaluator._OperatorFormatDate)
+            format := args.Length = 2 ? _RequireString(args[2], Evaluator._OperatorFormatDate, "format") : ""
             if (StrLen(format) > 2000)
-                throw EvaluationError(Interpreter._OperatorFormatDate " format exceeds 2000 characters")
+                throw EvaluationError(Evaluator._OperatorFormatDate " format exceeds 2000 characters")
             return FormatTime(date.timestamp, format)
         }
 
         _BuiltinUnixTimestamp(args) {
-            _RequireCount(args, 1, Interpreter._OperatorUnixTimestamp)
-            date := _ParseUtcDate(args[1], Interpreter._OperatorUnixTimestamp)
+            _RequireCount(args, 1, Evaluator._OperatorUnixTimestamp)
+            date := _ParseUtcDate(args[1], Evaluator._OperatorUnixTimestamp)
             return DateDiff(date.timestamp, "19700101000000", "Seconds")
         }
 
         _BuiltinFromUnixTimestamp(args) {
-            _RequireCount(args, 1, Interpreter._OperatorFromUnixTimestamp)
-            seconds := _RequireInteger(args[1], Interpreter._OperatorFromUnixTimestamp, "timestamp")
+            _RequireCount(args, 1, Evaluator._OperatorFromUnixTimestamp)
+            seconds := _RequireInteger(args[1], Evaluator._OperatorFromUnixTimestamp, "timestamp")
             if (seconds < -11644473600 || seconds > 253402300799)
-                throw EvaluationError(Interpreter._OperatorFromUnixTimestamp " timestamp is out of range")
+                throw EvaluationError(Evaluator._OperatorFromUnixTimestamp " timestamp is out of range")
             return _FormatUtcDate(DateAdd("19700101000000", seconds, "Seconds"))
         }
 
@@ -1215,57 +1215,57 @@ class Interpreter {
         }
 
         _BuiltinEqual(args) {
-            _RequireCount(args, 2, Interpreter._OperatorEqual)
+            _RequireCount(args, 2, Evaluator._OperatorEqual)
             return args[1] = args[2]
         }
 
         _BuiltinNotEqual(args) {
-            _RequireCount(args, 2, Interpreter._OperatorNotEqual)
+            _RequireCount(args, 2, Evaluator._OperatorNotEqual)
             return args[1] != args[2]
         }
 
         _BuiltinLessThan(args) {
-            _RequireCount(args, 2, Interpreter._OperatorLessThan)
+            _RequireCount(args, 2, Evaluator._OperatorLessThan)
             return args[1] < args[2]
         }
 
         _BuiltinLessThanOrEqual(args) {
-            _RequireCount(args, 2, Interpreter._OperatorLessThanOrEqual)
+            _RequireCount(args, 2, Evaluator._OperatorLessThanOrEqual)
             return args[1] <= args[2]
         }
 
         _BuiltinGreaterThan(args) {
-            _RequireCount(args, 2, Interpreter._OperatorGreaterThan)
+            _RequireCount(args, 2, Evaluator._OperatorGreaterThan)
             return args[1] > args[2]
         }
 
         _BuiltinGreaterThanOrEqual(args) {
-            _RequireCount(args, 2, Interpreter._OperatorGreaterThanOrEqual)
+            _RequireCount(args, 2, Evaluator._OperatorGreaterThanOrEqual)
             return args[1] >= args[2]
         }
 
         _BuiltinNumberType(args) {
-            _RequireCount(args, 1, Interpreter._OperatorNumberType)
+            _RequireCount(args, 1, Evaluator._OperatorNumberType)
             return args[1] is Integer || args[1] is Float
         }
 
         _BuiltinIntegerType(args) {
-            _RequireCount(args, 1, Interpreter._OperatorIntegerType)
+            _RequireCount(args, 1, Evaluator._OperatorIntegerType)
             return args[1] is Integer
         }
 
         _BuiltinFloatType(args) {
-            _RequireCount(args, 1, Interpreter._OperatorFloatType)
+            _RequireCount(args, 1, Evaluator._OperatorFloatType)
             return args[1] is Float
         }
 
         _BuiltinStringType(args) {
-            _RequireCount(args, 1, Interpreter._OperatorStringType)
+            _RequireCount(args, 1, Evaluator._OperatorStringType)
             return args[1] is String
         }
 
         _BuiltinArrayType(args) {
-            _RequireCount(args, 1, Interpreter._OperatorArrayType)
+            _RequireCount(args, 1, Evaluator._OperatorArrayType)
             return args[1] is Array
         }
 
@@ -1277,10 +1277,10 @@ class Interpreter {
         }
 
         _BuiltinJoin(args) {
-            _RequireAtLeast(args, 1, Interpreter._OperatorJoin)
+            _RequireAtLeast(args, 1, Evaluator._OperatorJoin)
             separator := args[1]
             if !(separator is String)
-                throw EvaluationError(Interpreter._OperatorJoin " expects a string separator")
+                throw EvaluationError(Evaluator._OperatorJoin " expects a string separator")
             value := ""
             index := 2
             while (index <= args.Length) {
@@ -1293,9 +1293,9 @@ class Interpreter {
         }
 
         _BuiltinSplit(args) {
-            _RequireCount(args, 2, Interpreter._OperatorSplit)
-            text := _RequireString(args[1], Interpreter._OperatorSplit, "text")
-            separator := _RequireString(args[2], Interpreter._OperatorSplit, "separator")
+            _RequireCount(args, 2, Evaluator._OperatorSplit)
+            text := _RequireString(args[1], Evaluator._OperatorSplit, "text")
+            separator := _RequireString(args[2], Evaluator._OperatorSplit, "separator")
             return StrSplit(text, separator)
         }
 
@@ -1304,7 +1304,7 @@ class Interpreter {
         }
 
         _BuiltinDict(args) {
-            op := Interpreter._OperatorDict
+            op := Evaluator._OperatorDict
             if (Mod(args.Length, 2) != 0)
                 throw EvaluationError(op " expects alternating key and value arguments")
             result := Map()
@@ -1318,36 +1318,36 @@ class Interpreter {
         }
 
         _BuiltinFirst(args) {
-            _RequireCount(args, 1, Interpreter._OperatorFirst)
+            _RequireCount(args, 1, Evaluator._OperatorFirst)
             value := args[1]
             if (value is Array) {
                 if (value.Length = 0)
-                    throw EvaluationError(Interpreter._OperatorFirst " expects a non-empty array")
+                    throw EvaluationError(Evaluator._OperatorFirst " expects a non-empty array")
                 return value[1]
             }
-            text := _RequireString(value, Interpreter._OperatorFirst, "value")
+            text := _RequireString(value, Evaluator._OperatorFirst, "value")
             if (text = "")
-                throw EvaluationError(Interpreter._OperatorFirst " expects a non-empty string")
+                throw EvaluationError(Evaluator._OperatorFirst " expects a non-empty string")
             return SubStr(text, 1, 1)
         }
 
         _BuiltinLast(args) {
-            _RequireCount(args, 1, Interpreter._OperatorLast)
+            _RequireCount(args, 1, Evaluator._OperatorLast)
             value := args[1]
             if (value is Array) {
                 if (value.Length = 0)
-                    throw EvaluationError(Interpreter._OperatorLast " expects a non-empty array")
+                    throw EvaluationError(Evaluator._OperatorLast " expects a non-empty array")
                 return value[value.Length]
             }
-            text := _RequireString(value, Interpreter._OperatorLast, "value")
+            text := _RequireString(value, Evaluator._OperatorLast, "value")
             if (text = "")
-                throw EvaluationError(Interpreter._OperatorLast " expects a non-empty string")
+                throw EvaluationError(Evaluator._OperatorLast " expects a non-empty string")
             return SubStr(text, -1)
         }
 
 
         _BuiltinLength(args) {
-            _RequireCount(args, 1, Interpreter._OperatorLength)
+            _RequireCount(args, 1, Evaluator._OperatorLength)
             if (args[1] is Array)
                 return args[1].Length
             if (args[1] is Map)
@@ -1356,33 +1356,33 @@ class Interpreter {
         }
 
         _BuiltinMatch(args) {
-            _RequireCount(args, 2, Interpreter._OperatorMatch)
+            _RequireCount(args, 2, Evaluator._OperatorMatch)
             return RegExMatch(args[1], args[2]) != 0
         }
 
         _BuiltinSubstr(args) {
             if (args.Length < 2 || args.Length > 3)
-                throw EvaluationError(Interpreter._OperatorSubstr " expects 2 or 3 arguments")
-            text := _RequireString(args[1], Interpreter._OperatorSubstr, "text")
-            start := _RequireInteger(args[2], Interpreter._OperatorSubstr, "start")
+                throw EvaluationError(Evaluator._OperatorSubstr " expects 2 or 3 arguments")
+            text := _RequireString(args[1], Evaluator._OperatorSubstr, "text")
+            start := _RequireInteger(args[2], Evaluator._OperatorSubstr, "start")
             if (args.Length = 2)
                 return SubStr(text, start)
-            length := _RequireInteger(args[3], Interpreter._OperatorSubstr, "length")
+            length := _RequireInteger(args[3], Evaluator._OperatorSubstr, "length")
             return SubStr(text, start, length)
         }
 
         _BuiltinUpper(args) {
-            _RequireCount(args, 1, Interpreter._OperatorUpper)
-            return StrUpper(_RequireString(args[1], Interpreter._OperatorUpper, "text"))
+            _RequireCount(args, 1, Evaluator._OperatorUpper)
+            return StrUpper(_RequireString(args[1], Evaluator._OperatorUpper, "text"))
         }
 
         _BuiltinLower(args) {
-            _RequireCount(args, 1, Interpreter._OperatorLower)
-            return StrLower(_RequireString(args[1], Interpreter._OperatorLower, "text"))
+            _RequireCount(args, 1, Evaluator._OperatorLower)
+            return StrLower(_RequireString(args[1], Evaluator._OperatorLower, "text"))
         }
 
         _BuiltinTrim(args) {
-            op := Interpreter._OperatorTrim
+            op := Evaluator._OperatorTrim
             if (args.Length < 1 || args.Length > 2)
                 throw EvaluationError(op " expects 1 or 2 arguments")
             text := _RequireString(args[1], op, "text")
@@ -1391,7 +1391,7 @@ class Interpreter {
         }
 
         _BuiltinReplace(args) {
-            op := Interpreter._OperatorReplace
+            op := Evaluator._OperatorReplace
             _RequireCount(args, 3, op)
             text := _RequireString(args[1], op, "text")
             search := _RequireString(args[2], op, "search text")
@@ -1402,7 +1402,7 @@ class Interpreter {
         }
 
         _BuiltinReplaceRegex(args) {
-            op := Interpreter._OperatorReplaceRegex
+            op := Evaluator._OperatorReplaceRegex
             _RequireCount(args, 3, op)
             text := _RequireString(args[1], op, "text")
             pattern := _RequireString(args[2], op, "regex pattern")
@@ -1413,56 +1413,56 @@ class Interpreter {
         }
 
         _BuiltinStartsWith(args) {
-            _RequireCount(args, 2, Interpreter._OperatorStartsWith)
-            text := _RequireString(args[1], Interpreter._OperatorStartsWith, "text")
-            prefix := _RequireString(args[2], Interpreter._OperatorStartsWith, "prefix")
+            _RequireCount(args, 2, Evaluator._OperatorStartsWith)
+            text := _RequireString(args[1], Evaluator._OperatorStartsWith, "text")
+            prefix := _RequireString(args[2], Evaluator._OperatorStartsWith, "prefix")
             return SubStr(text, 1, StrLen(prefix)) == prefix
         }
 
         _BuiltinEndsWith(args) {
-            _RequireCount(args, 2, Interpreter._OperatorEndsWith)
-            text := _RequireString(args[1], Interpreter._OperatorEndsWith, "text")
-            suffix := _RequireString(args[2], Interpreter._OperatorEndsWith, "suffix")
+            _RequireCount(args, 2, Evaluator._OperatorEndsWith)
+            text := _RequireString(args[1], Evaluator._OperatorEndsWith, "text")
+            suffix := _RequireString(args[2], Evaluator._OperatorEndsWith, "suffix")
             return suffix == "" || SubStr(text, -StrLen(suffix)) == suffix
         }
 
         _BuiltinIndexOf(args) {
-            _RequireCount(args, 2, Interpreter._OperatorIndexOf)
-            text := _RequireString(args[1], Interpreter._OperatorIndexOf, "text")
-            search := _RequireString(args[2], Interpreter._OperatorIndexOf, "search text")
+            _RequireCount(args, 2, Evaluator._OperatorIndexOf)
+            text := _RequireString(args[1], Evaluator._OperatorIndexOf, "text")
+            search := _RequireString(args[2], Evaluator._OperatorIndexOf, "search text")
             return InStr(text, search, true)
         }
 
         _BuiltinLastIndexOf(args) {
-            _RequireCount(args, 2, Interpreter._OperatorLastIndexOf)
-            text := _RequireString(args[1], Interpreter._OperatorLastIndexOf, "text")
-            search := _RequireString(args[2], Interpreter._OperatorLastIndexOf, "search text")
+            _RequireCount(args, 2, Evaluator._OperatorLastIndexOf)
+            text := _RequireString(args[1], Evaluator._OperatorLastIndexOf, "text")
+            search := _RequireString(args[2], Evaluator._OperatorLastIndexOf, "search text")
             if (search = "")
-                throw EvaluationError(Interpreter._OperatorLastIndexOf " expects non-empty search text")
+                throw EvaluationError(Evaluator._OperatorLastIndexOf " expects non-empty search text")
             return InStr(text, search, true, -1)
         }
 
         _BuiltinStripPrefix(args) {
-            _RequireCount(args, 2, Interpreter._OperatorStripPrefix)
+            _RequireCount(args, 2, Evaluator._OperatorStripPrefix)
             text := args[1], prefix := args[2]
             prefixLen := StrLen(prefix)
             return (SubStr(text, 1, prefixLen) = prefix) ? SubStr(text, prefixLen + 1) : text
         }
 
         _BuiltinStripSuffix(args) {
-            _RequireCount(args, 2, Interpreter._OperatorStripSuffix)
+            _RequireCount(args, 2, Evaluator._OperatorStripSuffix)
             text := args[1], suffix := args[2]
             suffixLen := StrLen(suffix)
             return (suffix != "" && SubStr(text, -suffixLen) = suffix) ? SubStr(text, 1, StrLen(text) - suffixLen) : text
         }
 
         _BuiltinContains(args) {
-            _RequireCount(args, 2, Interpreter._OperatorContains)
-            return _Contains(args[1], args[2], Interpreter._OperatorContains)
+            _RequireCount(args, 2, Evaluator._OperatorContains)
+            return _Contains(args[1], args[2], Evaluator._OperatorContains)
         }
 
         _BuiltinSameArray(args) {
-            op := Interpreter._OperatorSameArray
+            op := Evaluator._OperatorSameArray
             _RequireCount(args, 2, op)
             left := _RequireArray(args[1], op, "left array")
             right := _RequireArray(args[2], op, "right array")
@@ -1470,7 +1470,7 @@ class Interpreter {
         }
 
         _BuiltinSameElements(args) {
-            op := Interpreter._OperatorSameElements
+            op := Evaluator._OperatorSameElements
             _RequireCount(args, 2, op)
             left := _RequireArray(args[1], op, "left array")
             right := _RequireArray(args[2], op, "right array")
@@ -1478,7 +1478,7 @@ class Interpreter {
         }
 
         _BuiltinSubset(args) {
-            op := Interpreter._OperatorSubset
+            op := Evaluator._OperatorSubset
             _RequireCount(args, 2, op)
             left := _RequireArray(args[1], op, "left array")
             right := _RequireArray(args[2], op, "right array")
@@ -1486,22 +1486,22 @@ class Interpreter {
         }
 
         _BuiltinMap(args) {
-            _RequireCount(args, 2, Interpreter._OperatorMap)
-            source := _RequireArray(args[1], Interpreter._OperatorMap, "array")
-            mapper := _RequireLambda(args[2], Interpreter._OperatorMap, "mapper")
+            _RequireCount(args, 2, Evaluator._OperatorMap)
+            source := _RequireArray(args[1], Evaluator._OperatorMap, "array")
+            mapper := _RequireLambda(args[2], Evaluator._OperatorMap, "mapper")
             result := []
             for index, item in source
-                result.Push(_InvokeUnaryOrIndexedLambda(mapper, item, index, Interpreter._OperatorMap))
+                result.Push(_InvokeUnaryOrIndexedLambda(mapper, item, index, Evaluator._OperatorMap))
             return result
         }
 
         _BuiltinFilter(args) {
-            _RequireCount(args, 2, Interpreter._OperatorFilter)
-            source := _RequireArray(args[1], Interpreter._OperatorFilter, "array")
-            predicate := _RequireLambda(args[2], Interpreter._OperatorFilter, "predicate")
+            _RequireCount(args, 2, Evaluator._OperatorFilter)
+            source := _RequireArray(args[1], Evaluator._OperatorFilter, "array")
+            predicate := _RequireLambda(args[2], Evaluator._OperatorFilter, "predicate")
             result := []
             for index, item in source {
-                if _Truthy(_InvokeUnaryOrIndexedLambda(predicate, item, index, Interpreter._OperatorFilter))
+                if _Truthy(_InvokeUnaryOrIndexedLambda(predicate, item, index, Evaluator._OperatorFilter))
                     result.Push(item)
             }
             return result
@@ -1509,12 +1509,12 @@ class Interpreter {
 
         _BuiltinReduce(args) {
             if (args.Length < 2 || args.Length > 3)
-                throw EvaluationError(Interpreter._OperatorReduce " expects 2 or 3 arguments")
-            source := _RequireArray(args[1], Interpreter._OperatorReduce, "array")
-            reducer := _RequireLambda(args[2], Interpreter._OperatorReduce, "reducer")
+                throw EvaluationError(Evaluator._OperatorReduce " expects 2 or 3 arguments")
+            source := _RequireArray(args[1], Evaluator._OperatorReduce, "array")
+            reducer := _RequireLambda(args[2], Evaluator._OperatorReduce, "reducer")
             useInitial := args.Length = 3
             if (source.Length = 0 && !useInitial)
-                throw EvaluationError(Interpreter._OperatorReduce " expects a non-empty array when initial value is omitted")
+                throw EvaluationError(Evaluator._OperatorReduce " expects a non-empty array when initial value is omitted")
 
             if useInitial {
                 accumulator := args[3]
@@ -1526,15 +1526,15 @@ class Interpreter {
 
             index := startIndex
             while (index <= source.Length) {
-                accumulator := _InvokeReducerLambda(reducer, accumulator, source[index], index, Interpreter._OperatorReduce)
+                accumulator := _InvokeReducerLambda(reducer, accumulator, source[index], index, Evaluator._OperatorReduce)
                 index += 1
             }
             return accumulator
         }
 
         _BuiltinDistinct(args) {
-            _RequireCount(args, 1, Interpreter._OperatorDistinct)
-            source := _RequireArray(args[1], Interpreter._OperatorDistinct, "array")
+            _RequireCount(args, 1, Evaluator._OperatorDistinct)
+            source := _RequireArray(args[1], Evaluator._OperatorDistinct, "array")
             result := []
             for item in source {
                 duplicate := false
@@ -1613,7 +1613,7 @@ class Interpreter {
             throw EvaluationError("Variable is not present: " name)
         }
 
-        _Contains(collection, value, op := Interpreter._OperatorContains) {
+        _Contains(collection, value, op := Evaluator._OperatorContains) {
             if (collection is Array) {
                 for item in collection
                     if _ValuesEqual(item, value)
@@ -1762,3 +1762,4 @@ class Interpreter {
         CleanCache(interpreter) => _ClearExpressionCache()
     }
 }
+

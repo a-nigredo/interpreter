@@ -1,5 +1,5 @@
-#Requires AutoHotkey v2.0
-#Include ../Interpreter.ahk
+﻿#Requires AutoHotkey v2.0
+#Include ../Evaluator.ahk
 
 JsonEscape(text) {
     text := StrReplace(text, "\\", "\\\\")
@@ -71,11 +71,11 @@ _BuildMergedEnv(globalEnv, evalEnv) {
 }
 
 _RequireBindingList(source, label) {
-    parsed := Parser.Parse(source)
-    if !(parsed is SyntaxForm)
+    parsed := Reader.Read(source)
+    if !(parsed is SExpression)
         throw Error(label " must be a list of binding forms")
     for binding in parsed.items {
-        if !(binding is SyntaxForm)
+        if !(binding is SExpression)
             throw Error(label " must be a list of binding forms")
         if (binding.items.Length != 2)
             throw Error(label " must contain (name value) pairs")
@@ -106,7 +106,7 @@ if (evalEnvPath != "" && FileExist(evalEnvPath))
     evalEnv := FileRead(evalEnvPath, "UTF-8")
 
 mergedEnv := _BuildMergedEnv(globalEnv, evalEnv)
-    engine := Interpreter()
+    engine := Evaluator()
 
 try {
     program := mergedEnv = "" ? code : mergedEnv "`n" code
@@ -124,6 +124,7 @@ try {
     Emit(payload)
     ExitApp(0)
 }
+
 
 
 

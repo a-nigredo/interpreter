@@ -1,4 +1,4 @@
-; Shared language constants used by parser and evaluator.
+; Shared language constants used by reader and evaluator.
 class LanguageConstants {
     static TrueLiteral := "t"
     static NilLiteral := "nil"
@@ -6,7 +6,7 @@ class LanguageConstants {
     ; Source grammar keywords.
     static KeywordFn := "fn"
 
-    ; Token kinds used by Parser and formatter token handling.
+    ; Token kinds used by Reader and formatter token handling.
     static TokenKindAtom := "atom"
     static TokenKindString := "string"
     static TokenKindEof := "eof"
@@ -38,7 +38,7 @@ class LanguageConstants {
     static NodeKindAtom := "atom"
     static NodeKindList := "list"
 
-    ; Core forms/operators shared across parser/interpreter/formatter.
+    ; Core forms/operators shared across reader/evaluator/formatter.
     static FormOr := "or"
     static FormDict := "dict"
     static FormIf := "if"

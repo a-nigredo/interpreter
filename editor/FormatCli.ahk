@@ -1,5 +1,5 @@
-#Requires AutoHotkey v2.0
-#Include ../Parser.ahk
+﻿#Requires AutoHotkey v2.0
+#Include ../Reader.ahk
 
 class Formatter {
     static DefaultIndentWidth := 2
@@ -47,7 +47,7 @@ class Formatter {
 
         ; Token-based formatting: reject clearly invalid text via tokenizer
         ; errors, but do not require a fully parseable program.
-        tokens := Parser.Tokenize(code)
+        tokens := Reader.Lex(code)
 
         baseLines := Formatter.BuildLogicalLines(tokens)
         baseLines := Formatter.NormalizeImplicitBindingBlocks(baseLines)
@@ -492,3 +492,4 @@ try {
     FileAppend("Formatting failed: " err.Message "`n", "*", "UTF-8")
     ExitApp(1)
 }
+

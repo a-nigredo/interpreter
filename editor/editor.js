@@ -1,5 +1,5 @@
-// ============================================================================
-// UI RENDERING, AUTO-CLOSING, EVAL/PARSE, & TREE VIEW
+﻿// ============================================================================
+// UI RENDERING, AUTO-CLOSING, EVAL/READ, & TREE VIEW
 // ============================================================================
 const textarea = document.getElementById("code-input");
 const highlightLayer = document.getElementById("highlight-layer");
@@ -21,13 +21,13 @@ const formatEvalModalBtn = document.getElementById("btn-format-eval-modal");
 const copyEvalModalBtn = document.getElementById("btn-copy-eval-modal");
 const evalLoadingOverlayEl = document.getElementById("eval-loading-overlay");
 const evalBtnEl = document.getElementById("btn-eval");
-const parseBtnEl = document.getElementById("btn-parse");
+const readBtnEl = document.getElementById("btn-read");
 const formatBtnEl = document.getElementById("btn-format");
 const formatCopyBtnEl = document.getElementById("btn-format-copy");
 const indentSizeEl = document.getElementById("indent-size");
 const apiBaseUrl = window.location.origin;
 let lastEvalResponseText = "No evaluation response yet.";
-const EDITOR_SETTINGS_KEY = "interpreter.editor.settings";
+const EDITOR_SETTINGS_KEY = "evaluator.editor.settings";
 const DEFAULT_INDENT_WIDTH = 2;
 let pendingIndentInsertionAfterEnter = false;
 
@@ -129,14 +129,14 @@ async function copyTextToClipboard(text) {
 function setEvaluationBusy(isBusy) {
     evalLoadingOverlayEl.classList.toggle("hidden", !isBusy);
     evalBtnEl.disabled = isBusy;
-    parseBtnEl.disabled = isBusy;
+    readBtnEl.disabled = isBusy;
 }
 
 function setFormatBusy(isBusy) {
     formatBtnEl.disabled = isBusy;
     formatCopyBtnEl.disabled = isBusy;
     indentSizeEl.disabled = isBusy;
-    parseBtnEl.disabled = isBusy;
+    readBtnEl.disabled = isBusy;
 }
 
 async function formatCodeWithBackend(code, options = {}) {
@@ -156,8 +156,8 @@ async function formatCodeWithBackend(code, options = {}) {
     return body;
 }
 
-async function parseCodeWithBackend(code) {
-    const response = await fetch(`${apiBaseUrl}/parse`, {
+async function readCodeWithBackend(code) {
+    const response = await fetch(`${apiBaseUrl}/read`, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({code})
@@ -344,24 +344,24 @@ async function evaluateCurrentCode() {
     }
 }
 
-async function validateCurrentCodeParse() {
-    parseBtnEl.disabled = true;
+async function validateCurrentCodeRead() {
+    readBtnEl.disabled = true;
     try {
-        const {payload, status, rawBody} = await parseCodeWithBackend(textarea.value);
+        const {payload, status, rawBody} = await readCodeWithBackend(textarea.value);
         if (payload.ok) {
-            renderEvalResult(true, "Parse: valid");
+            renderEvalResult(true, "Read: valid");
             setEvalModalContent(rawBody || JSON.stringify(payload, null, 2));
             return;
         }
 
         const message = payload.message || `HTTP ${status}`;
-        renderEvalResult(false, `Parse error: ${message}`);
+        renderEvalResult(false, `Read error: ${message}`);
         setEvalModalContent(rawBody || JSON.stringify(payload, null, 2));
     } catch (err) {
-        renderEvalResult(false, `Parse error: ${err.message}`);
-        setEvalModalContent(`Parse request failed:\n${err.message}`);
+        renderEvalResult(false, `Read error: ${err.message}`);
+        setEvalModalContent(`Read request failed:\n${err.message}`);
     } finally {
-        parseBtnEl.disabled = false;
+        readBtnEl.disabled = false;
     }
 }
 
@@ -384,7 +384,7 @@ function renderTreeNode(node, isRoot = false) {
 
     const toggle = document.createElement("span");
     toggle.className = "tree-toggle";
-    toggle.textContent = hasChildren ? "▼" : "•";
+    toggle.textContent = hasChildren ? "в–ј" : "вЂў";
     row.appendChild(toggle);
 
     const ruleSpan = document.createElement("span");
@@ -396,8 +396,8 @@ function renderTreeNode(node, isRoot = false) {
     metaSpan.className = "tree-meta";
     if (node.variant) metaSpan.textContent = `(${node.variant})`;
     else if (node.head) metaSpan.textContent = `[head: ${node.head}]`;
-    else if (node.lookup) metaSpan.textContent = `→ env lookup`;
-    else if (node.desugarsTo) metaSpan.textContent = `→ ${node.desugarsTo}`;
+    else if (node.lookup) metaSpan.textContent = `в†’ env lookup`;
+    else if (node.desugarsTo) metaSpan.textContent = `в†’ ${node.desugarsTo}`;
     else if (node.scalarType) metaSpan.textContent = `(${node.scalarType})`;
     else if (node.kind) metaSpan.textContent = `(${node.kind})`;
     else if (node.semantics) metaSpan.textContent = `(${node.semantics})`;
@@ -420,7 +420,7 @@ function renderTreeNode(node, isRoot = false) {
 
         row.addEventListener("click", () => {
             const collapsed = el.classList.toggle("collapsed");
-            toggle.textContent = collapsed ? "▶" : "▼";
+            toggle.textContent = collapsed ? "в–¶" : "в–ј";
         });
     }
 
@@ -515,10 +515,10 @@ textarea.addEventListener("keydown", async (e) => {
         return;
     }
 
-    // Ctrl+Shift+P: parse check
+    // Ctrl+Shift+P: read check
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "p") {
         e.preventDefault();
-        validateCurrentCodeParse();
+        validateCurrentCodeRead();
         return;
     }
 
@@ -679,8 +679,8 @@ evalBtnEl.addEventListener("click", () => {
     evaluateCurrentCode();
 });
 
-parseBtnEl.addEventListener("click", () => {
-    validateCurrentCodeParse();
+readBtnEl.addEventListener("click", () => {
+    validateCurrentCodeRead();
 });
 
 evalResultEl.addEventListener("click", () => {
@@ -726,7 +726,7 @@ document.getElementById("btn-expand-all").addEventListener("click", () => {
     treeContainer.querySelectorAll(".tree-node").forEach(n => {
         n.classList.remove("collapsed");
         const t = n.querySelector(".tree-toggle");
-        if (t && t.textContent === "▶") t.textContent = "▼";
+        if (t && t.textContent === "в–¶") t.textContent = "в–ј";
     });
 });
 
@@ -735,7 +735,7 @@ document.getElementById("btn-collapse-all").addEventListener("click", () => {
         if (n.querySelector(".tree-children")) {
             n.classList.add("collapsed");
             const t = n.querySelector(".tree-toggle");
-            if (t) t.textContent = "▶";
+            if (t) t.textContent = "в–¶";
         }
     });
 });
@@ -756,3 +756,4 @@ indentSizeEl.addEventListener("change", () => {
 });
 
 applyEditorSettings(loadEditorSettings());
+
