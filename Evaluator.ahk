@@ -238,7 +238,7 @@ class Evaluator {
 
         _IsSymbol(value) => IsObject(value) && value.HasOwnProp("symbol")
 
-        _IsPlaceholderSymbol(value) => _IsSymbol(value) && (value.symbol = "" || SubStr(value.symbol, 1, 1) = ".")
+        _IsPlaceholderSymbol(value) => _IsSymbol(value) && (value.symbol = "" || SubStr(value.symbol, 1, 1) = LanguageConstants.PathSeparator)
 
         _CountDirectPlaceholders(items) {
             count := 0
@@ -290,7 +290,7 @@ class Evaluator {
             if !(items[1] is String)
                 throw EvaluationError("An expression array must start with an operator string.")
             _ValidateOperatorName(items[1])
-            if (SubStr(items[1], 1, 1) = "$")
+            if (SubStr(items[1], 1, 1) = LanguageConstants.MarkerPlaceholder)
                 formItems.Push(Reader.Read(items[1]))
             else
                 formItems.Push(items[1])
@@ -467,24 +467,24 @@ class Evaluator {
 
         _EvaluateAtom(expr, env) {
             if _IsSymbol(expr) {
-                if (SubStr(expr.symbol, 1, 1) = "@") {
+                if (SubStr(expr.symbol, 1, 1) = LanguageConstants.MarkerLambdaCall) {
                     targetPath := SubStr(expr.symbol, 2)
                     if (targetPath = "")
-                        throw EvaluationError("@ call marker must be followed by a lambda name")
+                        throw EvaluationError(LanguageConstants.MarkerLambdaCall " call marker must be followed by a lambda name")
                     target := _ResolveSymbolPath(env, targetPath)
                     if !(target is LambdaFunction)
-                        throw EvaluationError("@ call target must resolve to a func value")
+                        throw EvaluationError(LanguageConstants.MarkerLambdaCall " call target must resolve to a func value")
                     return _InvokeLambda(target, [])
                 }
-                if (SubStr(expr.symbol, 1, 1) = "^") {
+                if (SubStr(expr.symbol, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall) {
                     targetPath := SubStr(expr.symbol, 2)
                     if (targetPath = "")
-                        throw EvaluationError("^ call marker must be followed by an operator name")
+                        throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker must be followed by an operator name")
                     if !builtins.Has(targetPath)
-                        throw EvaluationError("^ call target must resolve to an operator name")
+                        throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call target must resolve to an operator name")
                     return _Apply(targetPath, [])
                 }
-                if (SubStr(expr.symbol, 1, 1) = "?") {
+                if (SubStr(expr.symbol, 1, 1) = LanguageConstants.MarkerOptionalLookup) {
                     path := SubStr(expr.symbol, 2)
                     if (path = "")
                         throw EvaluationError("Optional lookup marker must be followed by a symbol name")
@@ -507,19 +507,19 @@ class Evaluator {
                 if _IsPlaceholderSymbol(items[1])
                     throw EvaluationError("Placeholder cannot be used in operator position")
                 if (placeholderCount != 1)
-                    throw EvaluationError("Shorthand function expects exactly one placeholder: $")
+                    throw EvaluationError("Shorthand function expects exactly one placeholder: " LanguageConstants.MarkerPlaceholder)
                 parameter := "__arg"
                 rewritten := SExpression(_ReplaceDirectPlaceholders(items, parameter))
                 return LambdaFunction([parameter], [rewritten], _CopyEnvironment(env))
             }
             head := items[1]
-            if _IsSymbol(head) && (SubStr(head.symbol, 1, 1) = "@") {
+            if _IsSymbol(head) && (SubStr(head.symbol, 1, 1) = LanguageConstants.MarkerLambdaCall) {
                 targetPath := SubStr(head.symbol, 2)
                 if (targetPath = "")
-                    throw EvaluationError("@ call marker must be followed by a lambda name")
+                    throw EvaluationError(LanguageConstants.MarkerLambdaCall " call marker must be followed by a lambda name")
                 target := _ResolveSymbolPath(env, targetPath)
                 if !(target is LambdaFunction)
-                    throw EvaluationError("@ call target must resolve to a func value")
+                    throw EvaluationError(LanguageConstants.MarkerLambdaCall " call target must resolve to a func value")
                 args := []
                 index := 2
                 while (index <= items.Length) {
@@ -528,13 +528,13 @@ class Evaluator {
                 }
                 return _InvokeLambda(target, args)
             }
-            if (head is String) && (SubStr(head, 1, 1) = "@") {
+            if (head is String) && (SubStr(head, 1, 1) = LanguageConstants.MarkerLambdaCall) {
                 targetPath := SubStr(head, 2)
                 if (targetPath = "")
-                    throw EvaluationError("@ call marker must be followed by a lambda name")
+                    throw EvaluationError(LanguageConstants.MarkerLambdaCall " call marker must be followed by a lambda name")
                 target := _ResolveSymbolPath(env, targetPath)
                 if !(target is LambdaFunction)
-                    throw EvaluationError("@ call target must resolve to a func value")
+                    throw EvaluationError(LanguageConstants.MarkerLambdaCall " call target must resolve to a func value")
                 args := []
                 index := 2
                 while (index <= items.Length) {
@@ -543,24 +543,24 @@ class Evaluator {
                 }
                 return _InvokeLambda(target, args)
             }
-            if _IsSymbol(head) && (SubStr(head.symbol, 1, 1) = "^") {
+            if _IsSymbol(head) && (SubStr(head.symbol, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall) {
                 targetPath := SubStr(head.symbol, 2)
                 if (targetPath = "")
-                    throw EvaluationError("^ call marker must be followed by an operator name")
+                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker must be followed by an operator name")
                 if (items.Length > 1)
-                    throw EvaluationError("^ call marker only supports zero-argument operator invocation")
+                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker only supports zero-argument operator invocation")
                 if !builtins.Has(targetPath)
-                    throw EvaluationError("^ call target must resolve to an operator name")
+                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call target must resolve to an operator name")
                 return _Apply(targetPath, [])
             }
-            if (head is String) && (SubStr(head, 1, 1) = "^") {
+            if (head is String) && (SubStr(head, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall) {
                 targetPath := SubStr(head, 2)
                 if (targetPath = "")
-                    throw EvaluationError("^ call marker must be followed by an operator name")
+                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker must be followed by an operator name")
                 if (items.Length > 1)
-                    throw EvaluationError("^ call marker only supports zero-argument operator invocation")
+                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker only supports zero-argument operator invocation")
                 if !builtins.Has(targetPath)
-                    throw EvaluationError("^ call target must resolve to an operator name")
+                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call target must resolve to an operator name")
                 return _Apply(targetPath, [])
             }
             specialForm := _GetSpecialFormName(head)
@@ -887,7 +887,7 @@ class Evaluator {
             else
                 throw EvaluationError(op " binding name must be a string or symbol")
 
-            if (name = "" || InStr(name, "."))
+            if (name = "" || InStr(name, LanguageConstants.PathSeparator))
                 throw EvaluationError(op " binding name must be non-empty and cannot contain a dot")
             for char in StrSplit(name) {
                 if (_IsWhitespace(char) || _IsPunctuation(char) || char = Chr(34))
@@ -1551,7 +1551,7 @@ class Evaluator {
         }
 
         _GetPath(target, path) {
-            parts := StrSplit(path, ".")
+            parts := StrSplit(path, LanguageConstants.PathSeparator)
             for part in parts
                 target := _GetOne(target, part)
             return target
@@ -1578,12 +1578,12 @@ class Evaluator {
         }
 
         _LookupPathRoot(env, path) {
-            parts := StrSplit(path, ".")
+            parts := StrSplit(path, LanguageConstants.PathSeparator)
             return _Lookup(env, parts[1])
         }
 
         _ResolveSymbolPath(env, path) {
-            if InStr(path, ".") {
+            if InStr(path, LanguageConstants.PathSeparator) {
                 value := _LookupPathRoot(env, path)
                 tail := _PathTail(path)
                 return (tail = "") ? value : _GetPath(value, tail)
@@ -1592,13 +1592,13 @@ class Evaluator {
         }
 
         _PathTail(path) {
-            parts := StrSplit(path, ".")
+            parts := StrSplit(path, LanguageConstants.PathSeparator)
             if (parts.Length = 1)
                 return ""
             tail := parts[2]
             index := 3
             while (index <= parts.Length) {
-                tail .= "." parts[index]
+                tail .= LanguageConstants.PathSeparator parts[index]
                 index += 1
             }
             return tail

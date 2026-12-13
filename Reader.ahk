@@ -121,7 +121,7 @@ class Reader {
 
             Reader._TokenizeLine(tokens, source, lineText, lineStart, indentStack)
             if (newlineLength > 0)
-                tokens.Push({kind: LanguageConstants.TokenKindNewline, value: LanguageConstants.TokenValueNewline, start: lineEnd})
+                Reader._PushToken(tokens, LanguageConstants.TokenKindNewline, LanguageConstants.TokenValueNewline, lineEnd)
 
             if (newlineLength = 0)
                 break
@@ -129,14 +129,14 @@ class Reader {
         }
 
         if (StrLen(source) = 0)
-            tokens.Push({kind: LanguageConstants.TokenKindNewline, value: LanguageConstants.TokenValueNewline, start: 1})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindNewline, LanguageConstants.TokenValueNewline, 1)
 
         while (indentStack[indentStack.Length] > 0) {
             indentStack.RemoveAt(indentStack.Length)
-            tokens.Push({kind: LanguageConstants.TokenKindDedent, value: LanguageConstants.TokenValueDedent, start: StrLen(source) + 1})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindDedent, LanguageConstants.TokenValueDedent, StrLen(source) + 1)
         }
 
-        tokens.Push({kind: LanguageConstants.TokenKindEof, value: LanguageConstants.TokenValueEof, start: StrLen(source) + 1})
+        Reader._PushToken(tokens, LanguageConstants.TokenKindEof, LanguageConstants.TokenValueEof, StrLen(source) + 1)
         return tokens
     }
 
@@ -158,33 +158,33 @@ class Reader {
 
             tokenStart := lineStart + i - 1
 
-            if (ch = "(") {
-                tokens.Push({kind: LanguageConstants.TokenKindOpenParen, value: LanguageConstants.OpeningParenthesis, start: tokenStart})
+            if (ch = LanguageConstants.OpeningParenthesis) {
+                Reader._PushToken(tokens, LanguageConstants.TokenKindOpenParen, LanguageConstants.OpeningParenthesis, tokenStart)
                 i += 1
                 continue
             }
-            if (ch = ")") {
-                tokens.Push({kind: LanguageConstants.TokenKindCloseParen, value: LanguageConstants.ClosingParenthesis, start: tokenStart})
+            if (ch = LanguageConstants.ClosingParenthesis) {
+                Reader._PushToken(tokens, LanguageConstants.TokenKindCloseParen, LanguageConstants.ClosingParenthesis, tokenStart)
                 i += 1
                 continue
             }
             if InStr("[]{}", ch)
                 throw ReadError("Legacy delimiter syntax is not supported", source, tokenStart)
 
-            if (ch = ",") {
-                tokens.Push({kind: LanguageConstants.TokenKindComma, value: LanguageConstants.TokenValueComma, start: tokenStart})
+            if (ch = LanguageConstants.TokenValueComma) {
+                Reader._PushToken(tokens, LanguageConstants.TokenKindComma, LanguageConstants.TokenValueComma, tokenStart)
                 i += 1
                 continue
             }
 
             if (SubStr(lineText, i, 2) = LanguageConstants.TokenValueArrow) {
-                tokens.Push({kind: LanguageConstants.TokenKindArrow, value: LanguageConstants.TokenValueArrow, start: tokenStart})
+                Reader._PushToken(tokens, LanguageConstants.TokenKindArrow, LanguageConstants.TokenValueArrow, tokenStart)
                 i += 2
                 continue
             }
 
             if (SubStr(lineText, i, 3) = LanguageConstants.TokenValueEllipsis) {
-                tokens.Push({kind: LanguageConstants.TokenKindEllipsis, value: LanguageConstants.TokenValueEllipsis, start: tokenStart})
+                Reader._PushToken(tokens, LanguageConstants.TokenKindEllipsis, LanguageConstants.TokenValueEllipsis, tokenStart)
                 i += 3
                 continue
             }
@@ -227,15 +227,15 @@ class Reader {
                 }
                 if !closed
                     throw ReadError("Unterminated string literal", source, stringStart)
-                tokens.Push({kind: LanguageConstants.TokenKindString, value: value, start: stringStart})
+                Reader._PushToken(tokens, LanguageConstants.TokenKindString, value, stringStart)
                 continue
             }
 
-            if (ch = "^") {
+            if (ch = LanguageConstants.MarkerZeroArgOperatorCall) {
                 j := i
                 while (j <= n) {
                     current := SubStr(lineText, j, 1)
-                    if (current = " " || current = "`t" || current = ",")
+                    if (current = " " || current = "`t" || current = LanguageConstants.TokenValueComma)
                         break
                     if (current = '"' || current = "``")
                         break
@@ -259,9 +259,9 @@ class Reader {
                     j += 1
                 symbolText := SubStr(lineText, i, j - i)
                 if (symbolText = LanguageConstants.TokenValueArrow)
-                    tokens.Push({kind: LanguageConstants.TokenKindArrow, value: LanguageConstants.TokenValueArrow, start: tokenStart})
+                    Reader._PushToken(tokens, LanguageConstants.TokenKindArrow, LanguageConstants.TokenValueArrow, tokenStart)
                 else
-                    tokens.Push({kind: LanguageConstants.TokenKindSymbol, value: symbolText, start: tokenStart})
+                    Reader._PushToken(tokens, LanguageConstants.TokenKindSymbol, symbolText, tokenStart)
                 i := j
                 continue
             }
@@ -269,7 +269,7 @@ class Reader {
             j := i
             while (j <= n) {
                 current := SubStr(lineText, j, 1)
-                if (current = " " || current = "`t" || current = ",")
+                if (current = " " || current = "`t" || current = LanguageConstants.TokenValueComma)
                     break
                 if (current = '"' || current = "``")
                     break
@@ -290,74 +290,81 @@ class Reader {
     }
 
     static _PushWordToken(tokens, text, source, start) {
-        if (text = "@")
+        if (text = LanguageConstants.MarkerLambdaCall)
             throw ReadError("Invalid lambda call marker", source, start)
-        if (text = "^")
+        if (text = LanguageConstants.MarkerZeroArgOperatorCall)
             throw ReadError("Invalid zero-argument operator call marker", source, start)
 
-        if (SubStr(text, 1, 1) = "@" && StrLen(text) > 1) {
+        if (SubStr(text, 1, 1) = LanguageConstants.MarkerLambdaCall && StrLen(text) > 1) {
             target := SubStr(text, 2)
             if (!RegExMatch(target, "^[A-Za-z_][A-Za-z0-9_?'-]*$") && !RegExMatch(target, Reader.SymbolPattern))
                 throw ReadError("Invalid lambda call target", source, start)
             if Reader._IsKeyword(target)
                 throw ReadError("Lambda call target cannot be a keyword", source, start)
-            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: text, raw: text, start: start})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, text, start, text)
             return
         }
 
-        if (SubStr(text, 1, 1) = "^" && StrLen(text) > 1) {
+        if (SubStr(text, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall && StrLen(text) > 1) {
             target := SubStr(text, 2)
             if (!RegExMatch(target, "^[A-Za-z_][A-Za-z0-9_?'-]*$") && !RegExMatch(target, Reader.SymbolPattern))
                 throw ReadError("Invalid zero-argument operator call target", source, start)
             if Reader._IsKeyword(target)
                 throw ReadError("Zero-argument operator call target cannot be a keyword", source, start)
-            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: text, raw: text, start: start})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, text, start, text)
             return
         }
 
-        if (SubStr(text, 1, 1) = "$") {
-            if (SubStr(text, 1, 2) = "$?") {
+        if (SubStr(text, 1, 1) = LanguageConstants.MarkerPlaceholder) {
+            if (SubStr(text, 1, 2) = LanguageConstants.MarkerPlaceholder LanguageConstants.MarkerOptionalLookup) {
                 path := SubStr(text, 3)
                 if (path = "")
-                    throw ReadError("Expected symbol name after $?", source, start)
+                    throw ReadError("Expected symbol name after " LanguageConstants.MarkerPlaceholder LanguageConstants.MarkerOptionalLookup, source, start)
                 Reader._ValidateSymbolPath(path, source, start, false)
-                tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: "?" path, raw: text, start: start})
+                Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, LanguageConstants.MarkerOptionalLookup path, start, text)
                 return
             }
 
             path := SubStr(text, 2)
             if (path = "") {
-                ; Plain "$" is the unary placeholder symbol.
-                tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: "", raw: text, start: start})
+                ; Plain marker is the unary placeholder symbol.
+                Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, "", start, text)
                 return
             }
 
             Reader._ValidateSymbolPath(path, source, start, true)
-            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: path, raw: text, start: start})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, path, start, text)
             return
         }
 
         if (text = LanguageConstants.TrueLiteral || text = LanguageConstants.NilLiteral) {
-            tokens.Push({kind: LanguageConstants.TokenKindBoolean, value: text, raw: text, start: start})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindBoolean, text, start, text)
             return
         }
 
         if RegExMatch(text, Reader.NumberPattern) {
-            tokens.Push({kind: LanguageConstants.TokenKindNumber, value: text, raw: text, start: start})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindNumber, text, start, text)
             return
         }
 
         if Reader._IsKeyword(text)
-            tokens.Push({kind: LanguageConstants.TokenKindKeyword, value: text, raw: text, start: start})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindKeyword, text, start, text)
         else
-            tokens.Push({kind: LanguageConstants.TokenKindIdentifier, value: text, raw: text, start: start})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, text, start, text)
+    }
+
+    static _PushToken(tokens, kind, value, start, raw := unset) {
+        token := {kind: kind, value: value, start: start}
+        if IsSet(raw)
+            token.raw := raw
+        tokens.Push(token)
     }
 
     static _ValidateSymbolPath(path, source, start, allowLeadingDot) {
-        if (SubStr(path, -1) = ".")
-            throw ReadError("Symbol path cannot end with '.'", source, start)
+        if (SubStr(path, -1) = LanguageConstants.PathSeparator)
+            throw ReadError("Symbol path cannot end with '" LanguageConstants.PathSeparator "'", source, start)
 
-        parts := StrSplit(path, ".")
+        parts := StrSplit(path, LanguageConstants.PathSeparator)
         for index, part in parts {
             if (part != "")
                 continue
@@ -390,13 +397,13 @@ class Reader {
 
         if (leading > current) {
             indentStack.Push(leading)
-            tokens.Push({kind: LanguageConstants.TokenKindIndent, value: LanguageConstants.TokenValueIndent, start: position})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindIndent, LanguageConstants.TokenValueIndent, position)
             return
         }
 
         while (indentStack[indentStack.Length] > leading) {
             indentStack.RemoveAt(indentStack.Length)
-            tokens.Push({kind: LanguageConstants.TokenKindDedent, value: LanguageConstants.TokenValueDedent, start: position})
+            Reader._PushToken(tokens, LanguageConstants.TokenKindDedent, LanguageConstants.TokenValueDedent, position)
         }
 
         if (indentStack[indentStack.Length] != leading)

@@ -61,6 +61,13 @@ class LanguageConstants {
     static FormNot := "not"
     static OperatorGet := "get"
 
+    ; Language markers used by reader and evaluator.
+    static MarkerLambdaCall := "@"
+    static MarkerZeroArgOperatorCall := "^"
+    static MarkerOptionalLookup := "?"
+    static MarkerPlaceholder := "$"
+    static PathSeparator := "."
+
     static OpeningParenthesis := "("
     static ClosingParenthesis := ")"
 }
