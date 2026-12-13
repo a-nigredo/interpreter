@@ -128,6 +128,18 @@ AssertThrows(caseName, source, expectedMessagePart := "", env := unset) {
     }
 }
 
+AssertActionThrows(caseName, action, expectedMessagePart := "") {
+    try {
+        action.Call()
+        WriteResult("FAIL", caseName, "Expected an error, but action succeeded")
+    } catch as err {
+        if (expectedMessagePart != "" && !InStr(err.Message, expectedMessagePart))
+            WriteResult("FAIL", caseName, "Error message mismatch: " err.Message)
+        else
+            WriteResult("PASS", caseName, "")
+    }
+}
+
 AssertConstructorEval(caseName, initialBindings, source, expected, customOperators := unset) {
     try {
         if IsSet(customOperators)
@@ -212,12 +224,17 @@ AssertThrows("@ marker rejects non-lambda target", Lines(
     "set value = 42",
     "@value"
 ), "@ call target must resolve to a func value")
+AssertThrows("@ marker rejects non-lambda target before evaluating args", Lines(
+    "set value = 42",
+    "@value missing-arg"
+), "@ call target must resolve to a func value")
 AssertThrows("^ marker rejects unknown operator target", "^missing-op", "^ call target must resolve to an operator name")
 AssertThrows("^ marker rejects arguments", Lines(
     "fn now-op-args",
     "  `"1970-01-02T00:00:00Z`"",
     "^now-op-args 1"
 ), "^ call marker only supports zero-argument operator invocation")
+AssertThrows("^ marker validates zero-arg form before resolving target", "^missing-op 1", "^ call marker only supports zero-argument operator invocation")
 
 envForArrayCall := Map()
 AssertEval("fn declaration registers operator", "fn add-array x y + x y", false, envForArrayCall)
@@ -431,13 +448,19 @@ AssertEval("sqrt", "sqrt 81", 9)
 AssertEval("pow", "pow 2 5", 32)
 AssertEval("min", "min 5 2 8", 2)
 AssertEval("max", "max 5 2 8", 8)
+AssertEval("min single argument", "min 7", 7)
+AssertEval("max single argument", "max 7", 7)
+AssertThrows("add requires numeric arguments", "+ 1 `"x`"", "+ expects argument 2 to be a number")
 
 ; Date/time builtins
 AssertEval("date-add days", "date-add `"2024-02-28`" 1 `"days`"", "2024-02-29T00:00:00Z")
 AssertEval("date-diff days", "date-diff `"2024-03-01`" `"2024-02-28`" `"days`"", 2)
 AssertEval("unix-timestamp", "unix-timestamp `"1970-01-02`"", 86400)
+AssertEval("unix-timestamp honors positive UTC offset", "unix-timestamp `"1970-01-01T01:00:00+01:00`"", 0)
 AssertEval("from-unix-timestamp", "from-unix-timestamp 0", "1970-01-01T00:00:00Z")
 AssertEval("format-date", "format-date `"2024-02-29T13:04:05Z`" `"yyyy-MM-dd`"", "2024-02-29")
+AssertThrows("utc offset crossing below year 1601 is rejected", "unix-timestamp `"1601-01-01T00:00:00+23:59`"", "UTC date result is out of range")
+AssertThrows("date-add requires numeric amount", "date-add `"2024-01-01`" `"x`" `"days`"", "date-add expects amount to be a number")
 AssertThrows("now without marker remains variable lookup", "now", "Variable is not present: now")
 AssertThrows("empty lambda marker is invalid", "@", "Invalid lambda call marker")
 AssertThrows("empty zero-arg operator marker is invalid", "^", "Invalid zero-argument operator call marker")
@@ -469,6 +492,11 @@ AssertEval("index-of", "index-of `"abcdefabc`" `"abc`"", 1)
 AssertEval("last-index-of", "last-index-of `"abcdefabc`" `"abc`"", 7)
 AssertEval("strip-prefix", "strip-prefix `"prefix-value`" `"prefix-`"", "value")
 AssertEval("strip-suffix", "strip-suffix `"value-suffix`" `"-suffix`"", "value")
+AssertEval("last string", "last `"abc`"", "c")
+AssertEval("ends-with suffix longer than text", "ends-with? `"ab`" `"abcdef`"", false)
+AssertEval("strip-suffix longer than text", "strip-suffix `"ab`" `"abcdef`"", "ab")
+AssertThrows("strip-prefix requires string text", "strip-prefix 123 `"1`"", "strip-prefix expects text to be a string")
+AssertThrows("strip-suffix requires string text", "strip-suffix 123 `"1`"", "strip-suffix expects text to be a string")
 
 ; Collection and path builtins
 AssertEval("array constructor", "array 1 2 3", [1, 2, 3])
@@ -494,6 +522,8 @@ AssertEval("nested symbol path lookup", "user.profile.name", "Ada", envForGet)
 AssertEval("nested symbol array index lookup", "items.2", "coffee", envForGet)
 AssertEval("optional nested symbol path missing returns nil", "?user.profile.nickname", false, envForGet)
 AssertEval("optional path shorthand existing returns value", "?user.profile.name", "Ada", envForGet)
+AssertThrows("optional path with trailing dot is rejected", "?user.", "Symbol path cannot end with")
+AssertThrows("optional nested path with trailing dot is rejected", "?user.profile.", "Symbol path cannot end with")
 AssertThrows("bare optional marker is invalid", "?", "Invalid optional lookup marker")
 AssertThrows("legacy optional marker with $ is invalid", "$?user.profile.nickname", "Optional lookup shorthand uses ?path without $")
 AssertThrows("legacy symbol marker with $ is invalid", "$user.profile.name", "Symbol references no longer use $")
@@ -539,6 +569,11 @@ AssertEval("named variadic declaration", Lines(
     "count-items 10 20 30 40"
 ), 3)
 AssertThrows("tabs in indentation are rejected", "let`n`tvalue = 1`n+ value 1", "Tabs are not supported for indentation")
+
+readerTokens := Reader.Lex("1")
+readerInvalidState := {tokens: readerTokens, index: readerTokens.Length + 1, source: "1"}
+AssertActionThrows("reader current out-of-bounds is explicit", () => Reader._Current(readerInvalidState), "Parser token index out of bounds")
+AssertActionThrows("reader peek out-of-bounds is explicit", () => Reader._Peek(readerInvalidState, 0), "Parser token index out of bounds")
 
 
 

@@ -190,44 +190,9 @@ class Reader {
             }
 
             if (ch = '"' || ch = "``") {
-                quote := ch
-                stringStart := tokenStart
-                i += 1
-                value := ""
-                closed := false
-                while (i <= n) {
-                    current := SubStr(lineText, i, 1)
-                    if (current = quote) {
-                        if (SubStr(lineText, i + 1, 1) = quote) {
-                            value .= quote
-                            i += 2
-                            continue
-                        }
-                        i += 1
-                        closed := true
-                        break
-                    }
-                    if (quote != "``" && current = "``" && i < n) {
-                        next := SubStr(lineText, i + 1, 1)
-                        if (next = "n")
-                            value .= "`n"
-                        else if (next = "r")
-                            value .= "`r"
-                        else if (next = "t")
-                            value .= "`t"
-                        else if (next = "``")
-                            value .= "``"
-                        else
-                            throw ReadError("Invalid escape sequence in string literal", source, lineStart + i - 1)
-                        i += 2
-                        continue
-                    }
-                    value .= current
-                    i += 1
-                }
-                if !closed
-                    throw ReadError("Unterminated string literal", source, stringStart)
-                Reader._PushToken(tokens, LanguageConstants.TokenKindString, value, stringStart)
+                result := Reader._ParseStringLiteral(lineText, i, n, source, tokenStart, lineStart)
+                Reader._PushToken(tokens, LanguageConstants.TokenKindString, result.value, tokenStart)
+                i := result.nextPos
                 continue
             }
 
@@ -287,6 +252,46 @@ class Reader {
             Reader._PushWordToken(tokens, text, source, tokenStart)
             i := j
         }
+    }
+
+    static _ParseStringLiteral(lineText, startPos, n, source, tokenStart, lineStart) {
+        quote := SubStr(lineText, startPos, 1)
+        i := startPos + 1
+        value := ""
+        closed := false
+        while (i <= n) {
+            current := SubStr(lineText, i, 1)
+            if (current = quote) {
+                if (SubStr(lineText, i + 1, 1) = quote) {
+                    value .= quote
+                    i += 2
+                    continue
+                }
+                i += 1
+                closed := true
+                break
+            }
+            if (quote != "``" && current = "``" && i < n) {
+                next := SubStr(lineText, i + 1, 1)
+                if (next = "n")
+                    value .= "`n"
+                else if (next = "r")
+                    value .= "`r"
+                else if (next = "t")
+                    value .= "`t"
+                else if (next = "``")
+                    value .= "``"
+                else
+                    throw ReadError("Invalid escape sequence in string literal", source, lineStart + i - 1)
+                i += 2
+                continue
+            }
+            value .= current
+            i += 1
+        }
+        if !closed
+            throw ReadError("Unterminated string literal", source, tokenStart)
+        return {value: value, nextPos: i}
     }
 
     static _PushWordToken(tokens, text, source, start) {
@@ -367,7 +372,7 @@ class Reader {
     }
 
     static _ValidateSymbolPath(path, source, start, allowLeadingDot) {
-        if (SubStr(path, -1) = LanguageConstants.PathSeparator)
+        if (path != "" && SubStr(path, StrLen(path), 1) = LanguageConstants.PathSeparator)
             throw ReadError("Symbol path cannot end with '" LanguageConstants.PathSeparator "'", source, start)
 
         parts := StrSplit(path, LanguageConstants.PathSeparator)
@@ -996,13 +1001,17 @@ class Reader {
     }
 
     static _Current(state) {
-        if (state.index > state.tokens.Length)
-            return state.tokens[state.tokens.Length]
+        if (state.index < 1 || state.index > state.tokens.Length)
+            throw ReadError("Parser token index out of bounds", state.source, state.tokens[state.tokens.Length].start)
         return state.tokens[state.index]
     }
 
     static _Peek(state, offset) {
+        if (state.index < 1 || state.index > state.tokens.Length)
+            throw ReadError("Parser token index out of bounds", state.source, state.tokens[state.tokens.Length].start)
         index := state.index + offset
+        if (index < 1)
+            throw ReadError("Parser token index out of bounds", state.source, state.tokens[state.tokens.Length].start)
         if (index > state.tokens.Length)
             return state.tokens[state.tokens.Length]
         return state.tokens[index]

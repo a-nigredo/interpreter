@@ -467,23 +467,12 @@ class Evaluator {
 
         _EvaluateAtom(expr, env) {
             if _IsSymbol(expr) {
-                if (SubStr(expr.symbol, 1, 1) = LanguageConstants.MarkerLambdaCall) {
-                    targetPath := SubStr(expr.symbol, 2)
-                    if (targetPath = "")
-                        throw EvaluationError(LanguageConstants.MarkerLambdaCall " call marker must be followed by a lambda name")
-                    target := _ResolveSymbolPath(env, targetPath)
-                    if !(target is LambdaFunction)
-                        throw EvaluationError(LanguageConstants.MarkerLambdaCall " call target must resolve to a func value")
-                    return _InvokeLambda(target, [])
-                }
-                if (SubStr(expr.symbol, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall) {
-                    targetPath := SubStr(expr.symbol, 2)
-                    if (targetPath = "")
-                        throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker must be followed by an operator name")
-                    if !builtins.Has(targetPath)
-                        throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call target must resolve to an operator name")
-                    return _Apply(targetPath, [])
-                }
+                lambdaMarker := _GetMarkerText(expr, LanguageConstants.MarkerLambdaCall)
+                if (lambdaMarker != "")
+                    return _InvokeLambda(_ResolveLambdaCallTarget(lambdaMarker, env), [])
+                operatorMarker := _GetMarkerText(expr, LanguageConstants.MarkerZeroArgOperatorCall)
+                if (operatorMarker != "")
+                    return _Apply(_ResolveZeroArgOperatorTarget(operatorMarker), [])
                 if (SubStr(expr.symbol, 1, 1) = LanguageConstants.MarkerOptionalLookup) {
                     path := SubStr(expr.symbol, 2)
                     if (path = "")
@@ -513,55 +502,14 @@ class Evaluator {
                 return LambdaFunction([parameter], [rewritten], _CopyEnvironment(env))
             }
             head := items[1]
-            if _IsSymbol(head) && (SubStr(head.symbol, 1, 1) = LanguageConstants.MarkerLambdaCall) {
-                targetPath := SubStr(head.symbol, 2)
-                if (targetPath = "")
-                    throw EvaluationError(LanguageConstants.MarkerLambdaCall " call marker must be followed by a lambda name")
-                target := _ResolveSymbolPath(env, targetPath)
-                if !(target is LambdaFunction)
-                    throw EvaluationError(LanguageConstants.MarkerLambdaCall " call target must resolve to a func value")
-                args := []
-                index := 2
-                while (index <= items.Length) {
-                    args.Push(_Evaluate(items[index], env))
-                    index += 1
-                }
-                return _InvokeLambda(target, args)
-            }
-            if (head is String) && (SubStr(head, 1, 1) = LanguageConstants.MarkerLambdaCall) {
-                targetPath := SubStr(head, 2)
-                if (targetPath = "")
-                    throw EvaluationError(LanguageConstants.MarkerLambdaCall " call marker must be followed by a lambda name")
-                target := _ResolveSymbolPath(env, targetPath)
-                if !(target is LambdaFunction)
-                    throw EvaluationError(LanguageConstants.MarkerLambdaCall " call target must resolve to a func value")
-                args := []
-                index := 2
-                while (index <= items.Length) {
-                    args.Push(_Evaluate(items[index], env))
-                    index += 1
-                }
-                return _InvokeLambda(target, args)
-            }
-            if _IsSymbol(head) && (SubStr(head.symbol, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall) {
-                targetPath := SubStr(head.symbol, 2)
-                if (targetPath = "")
-                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker must be followed by an operator name")
+            lambdaMarker := _GetMarkerText(head, LanguageConstants.MarkerLambdaCall)
+            if (lambdaMarker != "")
+                return _InvokeLambda(_ResolveLambdaCallTarget(lambdaMarker, env), _EvaluateArgs(items, 2, env))
+            operatorMarker := _GetMarkerText(head, LanguageConstants.MarkerZeroArgOperatorCall)
+            if (operatorMarker != "") {
                 if (items.Length > 1)
                     throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker only supports zero-argument operator invocation")
-                if !builtins.Has(targetPath)
-                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call target must resolve to an operator name")
-                return _Apply(targetPath, [])
-            }
-            if (head is String) && (SubStr(head, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall) {
-                targetPath := SubStr(head, 2)
-                if (targetPath = "")
-                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker must be followed by an operator name")
-                if (items.Length > 1)
-                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker only supports zero-argument operator invocation")
-                if !builtins.Has(targetPath)
-                    throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call target must resolve to an operator name")
-                return _Apply(targetPath, [])
+                return _Apply(_ResolveZeroArgOperatorTarget(operatorMarker), [])
             }
             specialForm := _GetSpecialFormName(head)
             if (specialForm != "")
@@ -583,6 +531,43 @@ class Evaluator {
                 index += 1
             }
             return _Apply(op, args)
+        }
+
+        _GetMarkerText(value, marker) {
+            if _IsSymbol(value)
+                return SubStr(value.symbol, 1, 1) = marker ? value.symbol : ""
+            if (value is String)
+                return SubStr(value, 1, 1) = marker ? value : ""
+            return ""
+        }
+
+        _ResolveLambdaCallTarget(markerText, env) {
+            targetPath := SubStr(markerText, 2)
+            if (targetPath = "")
+                throw EvaluationError(LanguageConstants.MarkerLambdaCall " call marker must be followed by a lambda name")
+            target := _ResolveSymbolPath(env, targetPath)
+            if !(target is LambdaFunction)
+                throw EvaluationError(LanguageConstants.MarkerLambdaCall " call target must resolve to a func value")
+            return target
+        }
+
+        _ResolveZeroArgOperatorTarget(markerText) {
+            targetPath := SubStr(markerText, 2)
+            if (targetPath = "")
+                throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call marker must be followed by an operator name")
+            if !builtins.Has(targetPath)
+                throw EvaluationError(LanguageConstants.MarkerZeroArgOperatorCall " call target must resolve to an operator name")
+            return targetPath
+        }
+
+        _EvaluateArgs(items, startIndex, env) {
+            args := []
+            index := startIndex
+            while (index <= items.Length) {
+                args.Push(_Evaluate(items[index], env))
+                index += 1
+            }
+            return args
         }
 
         _GetSpecialFormName(head) {
@@ -1031,19 +1016,19 @@ class Evaluator {
         _BuiltinAdd(args) {
             _RequireAtLeast(args, 1, Evaluator._OperatorAdd)
             value := 0
-            for item in args
-                value += _Number(item)
+            for index, item in args
+                value += _Number(item, Evaluator._OperatorAdd, "argument " index)
             return value
         }
 
         _BuiltinSubtract(args) {
             _RequireAtLeast(args, 1, Evaluator._OperatorSubtract)
-            value := _Number(args[1])
+            value := _Number(args[1], Evaluator._OperatorSubtract, "argument 1")
             if (args.Length = 1)
                 return -value
             index := 2
             while (index <= args.Length) {
-                value -= _Number(args[index])
+                value -= _Number(args[index], Evaluator._OperatorSubtract, "argument " index)
                 index += 1
             }
             return value
@@ -1052,17 +1037,17 @@ class Evaluator {
         _BuiltinMultiply(args) {
             _RequireAtLeast(args, 1, Evaluator._OperatorMultiply)
             value := 1
-            for item in args
-                value *= _Number(item)
+            for index, item in args
+                value *= _Number(item, Evaluator._OperatorMultiply, "argument " index)
             return value
         }
 
         _BuiltinDivide(args) {
             _RequireAtLeast(args, 2, Evaluator._OperatorDivide)
-            value := _Number(args[1])
+            value := _Number(args[1], Evaluator._OperatorDivide, "argument 1")
             index := 2
             while (index <= args.Length) {
-                divisor := _Number(args[index])
+                divisor := _Number(args[index], Evaluator._OperatorDivide, "argument " index)
                 if (divisor = 0)
                     throw EvaluationError("Division by zero")
                 value /= divisor
@@ -1073,55 +1058,64 @@ class Evaluator {
 
         _BuiltinModulo(args) {
             _RequireCount(args, 2, Evaluator._OperatorModulo)
-            return Mod(_Number(args[1]), _Number(args[2]))
+            return Mod(
+                _Number(args[1], Evaluator._OperatorModulo, "argument 1"),
+                _Number(args[2], Evaluator._OperatorModulo, "argument 2")
+            )
         }
 
         _BuiltinFloor(args) {
             _RequireCount(args, 1, Evaluator._OperatorFloor)
-            return Floor(_Number(args[1]))
+            return Floor(_Number(args[1], Evaluator._OperatorFloor, "value"))
         }
 
         _BuiltinCeil(args) {
             _RequireCount(args, 1, Evaluator._OperatorCeil)
-            return Ceil(_Number(args[1]))
+            return Ceil(_Number(args[1], Evaluator._OperatorCeil, "value"))
         }
 
         _BuiltinRound(args) {
             if (args.Length < 1 || args.Length > 2)
                 throw EvaluationError(Evaluator._OperatorRound " expects 1 or 2 arguments")
-            value := _Number(args[1])
+            value := _Number(args[1], Evaluator._OperatorRound, "value")
             digits := args.Length = 2 ? _RequireInteger(args[2], Evaluator._OperatorRound, "digits") : 0
             return Round(value, digits) + 0
         }
 
         _BuiltinAbs(args) {
             _RequireCount(args, 1, Evaluator._OperatorAbs)
-            return Abs(_Number(args[1]))
+            return Abs(_Number(args[1], Evaluator._OperatorAbs, "value"))
         }
 
         _BuiltinSqrt(args) {
             _RequireCount(args, 1, Evaluator._OperatorSqrt)
-            return Sqrt(_Number(args[1]))
+            return Sqrt(_Number(args[1], Evaluator._OperatorSqrt, "value"))
         }
 
         _BuiltinPow(args) {
             _RequireCount(args, 2, Evaluator._OperatorPow)
-            return _Number(args[1]) ** _Number(args[2])
+            return _Number(args[1], Evaluator._OperatorPow, "base") ** _Number(args[2], Evaluator._OperatorPow, "exponent")
         }
 
         _BuiltinMin(args) {
             _RequireAtLeast(args, 1, Evaluator._OperatorMin)
-            value := _Number(args[1])
-            for item in args
-                value := Min(value, _Number(item))
+            value := _Number(args[1], Evaluator._OperatorMin, "argument 1")
+            index := 2
+            while (index <= args.Length) {
+                value := Min(value, _Number(args[index], Evaluator._OperatorMin, "argument " index))
+                index += 1
+            }
             return value
         }
 
         _BuiltinMax(args) {
             _RequireAtLeast(args, 1, Evaluator._OperatorMax)
-            value := _Number(args[1])
-            for item in args
-                value := Max(value, _Number(item))
+            value := _Number(args[1], Evaluator._OperatorMax, "argument 1")
+            index := 2
+            while (index <= args.Length) {
+                value := Max(value, _Number(args[index], Evaluator._OperatorMax, "argument " index))
+                index += 1
+            }
             return value
         }
 
@@ -1133,7 +1127,7 @@ class Evaluator {
         _BuiltinDateAdd(args) {
             _RequireCount(args, 3, Evaluator._OperatorDateAdd)
             date := _ParseUtcDate(args[1], Evaluator._OperatorDateAdd)
-            amount := _Number(args[2])
+            amount := _Number(args[2], Evaluator._OperatorDateAdd, "amount")
             unit := _DateUnit(args[3], Evaluator._OperatorDateAdd)
             return _FormatUtcDate(DateAdd(date.timestamp, amount, unit), date.fraction)
         }
@@ -1194,17 +1188,21 @@ class Evaluator {
                     throw EvaluationError(op " expects a valid UTC offset")
                 offset := (hours * 60 + minutes) * (parts[8] = "+" ? -1 : 1)
                 timestamp := DateAdd(timestamp, offset, "Minutes")
-                _FormatUtcDate(timestamp)
+                _ValidateUtcTimestampRange(timestamp)
             }
             return {timestamp: timestamp, fraction: parts[7]}
         }
 
         _FormatUtcDate(timestamp, fraction := "") {
-            if !RegExMatch(timestamp, "^\d{14}$") || SubStr(timestamp, 1, 4) + 0 < 1601
-                throw EvaluationError("UTC date result is out of range")
+            _ValidateUtcTimestampRange(timestamp)
             return SubStr(timestamp, 1, 4) "-" SubStr(timestamp, 5, 2) "-" SubStr(timestamp, 7, 2)
                 . "T" SubStr(timestamp, 9, 2) ":" SubStr(timestamp, 11, 2) ":" SubStr(timestamp, 13, 2)
                 . (fraction = "" ? "" : "." fraction) "Z"
+        }
+
+        _ValidateUtcTimestampRange(timestamp) {
+            if !RegExMatch(timestamp, "^\d{14}$") || SubStr(timestamp, 1, 4) + 0 < 1601
+                throw EvaluationError("UTC date result is out of range")
         }
 
         _DateUnit(value, op) {
@@ -1444,14 +1442,16 @@ class Evaluator {
 
         _BuiltinStripPrefix(args) {
             _RequireCount(args, 2, Evaluator._OperatorStripPrefix)
-            text := args[1], prefix := args[2]
+            text := _RequireString(args[1], Evaluator._OperatorStripPrefix, "text")
+            prefix := _RequireString(args[2], Evaluator._OperatorStripPrefix, "prefix")
             prefixLen := StrLen(prefix)
             return (SubStr(text, 1, prefixLen) = prefix) ? SubStr(text, prefixLen + 1) : text
         }
 
         _BuiltinStripSuffix(args) {
             _RequireCount(args, 2, Evaluator._OperatorStripSuffix)
-            text := args[1], suffix := args[2]
+            text := _RequireString(args[1], Evaluator._OperatorStripSuffix, "text")
+            suffix := _RequireString(args[2], Evaluator._OperatorStripSuffix, "suffix")
             suffixLen := StrLen(suffix)
             return (suffix != "" && SubStr(text, -suffixLen) = suffix) ? SubStr(text, 1, StrLen(text) - suffixLen) : text
         }
@@ -1728,9 +1728,9 @@ class Evaluator {
             throw EvaluationError(op " callback must accept 2 or 3 parameters")
         }
 
-        _Number(value) {
+        _Number(value, op := "", argumentName := "value") {
             if !IsNumber(value)
-                throw EvaluationError("Expected a number")
+                throw EvaluationError(op != "" ? op " expects " argumentName " to be a number" : "Expected a number")
             return value + 0
         }
 

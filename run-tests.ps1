@@ -44,7 +44,7 @@ if (-not (Test-Path -LiteralPath $AutoHotkeyPath -PathType Leaf)) {
 }
 
 $caseNames = @(
-    [regex]::Matches((Get-Content -LiteralPath $testScript -Raw), '(?m)^\s*Assert(?:ConstructorEval|Eval|Throws)\("([^"]+)"') |
+    [regex]::Matches((Get-Content -LiteralPath $testScript -Raw), '(?m)^\s*Assert(?:ConstructorEval|Eval|Throws|ActionThrows)\("([^"]+)"') |
         ForEach-Object { $_.Groups[1].Value }
 )
 
