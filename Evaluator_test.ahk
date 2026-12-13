@@ -277,12 +277,12 @@ AssertThrows("if requires false branch", Lines(
 AssertEval("do behaves like progn", Lines(
     "do",
     "  set do-value = 2",
-    "  + $do-value 3"
+    "  + do-value 3"
 ), 5)
 
 AssertEval("empty do behaves like empty progn", "do", false)
 
-AssertEval("inline if resolves symbol reference", "if t $foo ``bar``", "ada", Map("foo", "ada"))
+AssertEval("inline if resolves symbol reference", "if t foo ``bar``", "ada", Map("foo", "ada"))
 
 AssertEval("special form dispatch ignores value binding of if", "if t 1 2", 1, Map("if", 42))
 AssertEval("special form dispatch ignores value binding of let", Lines(
@@ -292,7 +292,7 @@ AssertEval("special form dispatch ignores value binding of let", Lines(
 
 AssertEval("set string binding resolves symbol reference", Lines(
     "set foo = ``ada``",
-    "if t $foo ``bar``"
+    "if t foo ``bar``"
 ), "ada")
 
 AssertEval("set block bindings", Lines(
@@ -490,9 +490,13 @@ AssertEval("in alias", "in? nums 8", true, envArrayOps)
 envForGet := Map("user", Map("profile", Map("name", "Ada")), "items", ["tea", "coffee"])
 AssertEval("get map path", "get user `"profile.name`"", "Ada", envForGet)
 AssertEval("get array index", "get items 2", "coffee", envForGet)
-AssertEval("nested symbol path lookup", "$user.profile.name", "Ada", envForGet)
-AssertEval("nested symbol array index lookup", "$items.2", "coffee", envForGet)
-AssertEval("optional nested symbol path missing returns nil", "$?user.profile.nickname", false, envForGet)
+AssertEval("nested symbol path lookup", "user.profile.name", "Ada", envForGet)
+AssertEval("nested symbol array index lookup", "items.2", "coffee", envForGet)
+AssertEval("optional nested symbol path missing returns nil", "?user.profile.nickname", false, envForGet)
+AssertEval("optional path shorthand existing returns value", "?user.profile.name", "Ada", envForGet)
+AssertThrows("bare optional marker is invalid", "?", "Invalid optional lookup marker")
+AssertThrows("legacy optional marker with $ is invalid", "$?user.profile.nickname", "Optional lookup shorthand uses ?path without $")
+AssertThrows("legacy symbol marker with $ is invalid", "$user.profile.name", "Symbol references no longer use $")
 
 ; Higher-order builtins
 AssertEval("filter", "filter items fn x => > x 1", [2, 3], envForCollections)

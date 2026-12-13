@@ -97,16 +97,16 @@ BuildTreeNode(value) {
         if (SubStr(path, 1, 1) = LanguageConstants.MarkerOptionalLookup) {
             fullPath := SubStr(path, 2)
             return Map(
-                "rule", "optional_symbol",
-                "lookup", LanguageConstants.MarkerPlaceholder LanguageConstants.MarkerOptionalLookup fullPath,
+                "rule", "optional_symbol_lookup",
+                "lookup", LanguageConstants.MarkerOptionalLookup fullPath,
                 "fullPath", fullPath,
                 "segments", BuildPathSegments(fullPath)
             )
         }
 
         return Map(
-            "rule", "symbol_ref",
-            "lookup", LanguageConstants.MarkerPlaceholder path,
+            "rule", "symbol_lookup",
+            "lookup", path,
             "fullPath", path,
             "segments", BuildPathSegments(path)
         )
@@ -158,10 +158,10 @@ GetHighlightClass(token, lexeme) {
         return "tok-layout"
 
     if (kind = LanguageConstants.TokenKindIdentifier) {
-        if (SubStr(lexeme, 1, 2) = LanguageConstants.MarkerPlaceholder LanguageConstants.MarkerOptionalLookup)
-            return "tok-opt-sym"
+        if (SubStr(lexeme, 1, 1) = LanguageConstants.MarkerOptionalLookup)
+            return "tok-optional-lookup"
         if (SubStr(lexeme, 1, 1) = LanguageConstants.MarkerPlaceholder)
-            return "tok-sym-ref"
+            return "tok-placeholder"
         if (SubStr(lexeme, 1, 1) = LanguageConstants.MarkerLambdaCall)
             return "tok-function"
         if (SubStr(lexeme, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall)

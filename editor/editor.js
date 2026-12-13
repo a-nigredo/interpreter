@@ -32,8 +32,6 @@ const apiBaseUrl = window.location.origin;
 let lastEvalResponseText = "No evaluation response yet.";
 let lastReadTree = null;
 let lastReadSource = "";
-let liveAnalyzeTimerId = null;
-let liveAnalyzeRequestId = 0;
 const EDITOR_SETTINGS_KEY = "evaluator.editor.settings";
 const DEFAULT_INDENT_WIDTH = 2;
 let pendingIndentInsertionAfterEnter = false;
@@ -436,8 +434,12 @@ function tokenizeForHighlight(input) {
     };
 
     const classifyWord = (raw) => {
-        if (raw.startsWith("$?")) return "tok-opt-sym";
-        if (raw.startsWith("$")) return "tok-sym-ref";
+        const optionalPath = raw.startsWith("?") && raw.length > 1
+            && !raw.slice(1).startsWith(".")
+            && !raw.endsWith(".")
+            && !raw.includes("..");
+        if (optionalPath) return "tok-optional-lookup";
+        if (raw.startsWith("$")) return "tok-placeholder";
         if (raw.startsWith("@")) return "tok-function";
         if (raw.startsWith("^")) return "tok-operator";
         if (raw === "t" || raw === "nil") return "tok-bool";
@@ -737,42 +739,6 @@ async function analyzeAndRender(code) {
     }
 }
 
-async function analyzeForLiveFormatting(code, requestId) {
-    try {
-        const {payload} = await analyzeCodeWithBackend(code);
-        if (requestId !== liveAnalyzeRequestId || textarea.value !== code)
-            return;
-
-        const errors = Array.isArray(payload.errors) ? payload.errors : [];
-        if (payload.ok && errors.length === 0) {
-            const variant = payload.variant || "form";
-            statusEl.textContent = `Valid (${variant})`;
-            statusEl.className = "ok";
-        } else {
-            const message = (errors[0] && errors[0].message) || payload.message || "Read error";
-            statusEl.textContent = `Error: ${message}`;
-            statusEl.className = "err";
-        }
-    } catch (err) {
-        if (requestId !== liveAnalyzeRequestId || textarea.value !== code)
-            return;
-        statusEl.textContent = `Error: ${err.message}`;
-        statusEl.className = "err";
-    }
-}
-
-function scheduleLiveAnalyze() {
-    const code = textarea.value;
-    liveAnalyzeRequestId += 1;
-    const requestId = liveAnalyzeRequestId;
-    if (liveAnalyzeTimerId)
-        clearTimeout(liveAnalyzeTimerId);
-    liveAnalyzeTimerId = setTimeout(() => {
-        liveAnalyzeTimerId = null;
-        analyzeForLiveFormatting(code, requestId);
-    }, 120);
-}
-
 function requestTreeAnalysis() {
     if (sidebar.classList.contains("hidden"))
         return;
@@ -786,9 +752,8 @@ function updateEditor() {
     const lineCount = code.split("\n").length;
     gutter.innerHTML = Array.from({length: lineCount}, (_, i) => i + 1).join("<br>");
 
-    // Render highlighting locally for immediate feedback.
+    // Keep typing feedback local-only; backend analysis is explicit via Read/Show Tree.
     renderHighlightFromLocalTokens(code);
-    scheduleLiveAnalyze();
 }
 
 // Auto-closing and smart bracket/quote editing

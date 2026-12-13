@@ -294,6 +294,8 @@ class Reader {
             throw ReadError("Invalid lambda call marker", source, start)
         if (text = LanguageConstants.MarkerZeroArgOperatorCall)
             throw ReadError("Invalid zero-argument operator call marker", source, start)
+        if (text = LanguageConstants.MarkerOptionalLookup)
+            throw ReadError("Invalid optional lookup marker", source, start)
 
         if (SubStr(text, 1, 1) = LanguageConstants.MarkerLambdaCall && StrLen(text) > 1) {
             target := SubStr(text, 2)
@@ -316,14 +318,8 @@ class Reader {
         }
 
         if (SubStr(text, 1, 1) = LanguageConstants.MarkerPlaceholder) {
-            if (SubStr(text, 1, 2) = LanguageConstants.MarkerPlaceholder LanguageConstants.MarkerOptionalLookup) {
-                path := SubStr(text, 3)
-                if (path = "")
-                    throw ReadError("Expected symbol name after " LanguageConstants.MarkerPlaceholder LanguageConstants.MarkerOptionalLookup, source, start)
-                Reader._ValidateSymbolPath(path, source, start, false)
-                Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, LanguageConstants.MarkerOptionalLookup path, start, text)
-                return
-            }
+            if (SubStr(text, 1, 2) = LanguageConstants.MarkerPlaceholder LanguageConstants.MarkerOptionalLookup)
+                throw ReadError("Optional lookup shorthand uses " LanguageConstants.MarkerOptionalLookup "path without " LanguageConstants.MarkerPlaceholder, source, start)
 
             path := SubStr(text, 2)
             if (path = "") {
@@ -332,8 +328,18 @@ class Reader {
                 return
             }
 
+            if (SubStr(path, 1, 1) != LanguageConstants.PathSeparator)
+                throw ReadError("Symbol references no longer use " LanguageConstants.MarkerPlaceholder "; use bare path names", source, start)
+
             Reader._ValidateSymbolPath(path, source, start, true)
             Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, path, start, text)
+            return
+        }
+
+        if (SubStr(text, 1, 1) = LanguageConstants.MarkerOptionalLookup && StrLen(text) > 1) {
+            path := SubStr(text, 2)
+            Reader._ValidateSymbolPath(path, source, start, false)
+            Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, LanguageConstants.MarkerOptionalLookup path, start, text)
             return
         }
 
@@ -678,7 +684,7 @@ class Reader {
         token := Reader._ConsumeKeyword(state, LanguageConstants.FormIf)
 
         ; Inline conditionals use three atomic expressions, for example:
-        ;   if t $foo `bar`
+        ;   if t foo `bar`
         ; A general prefix application remains the condition when the form
         ; starts with an operator, and block-form conditionals remain supported.
         if (Reader._CanParseInlineIf(state)) {

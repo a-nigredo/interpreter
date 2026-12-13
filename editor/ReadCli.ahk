@@ -89,16 +89,16 @@ BuildTreeNode(value) {
         if (SubStr(path, 1, 1) = LanguageConstants.MarkerOptionalLookup) {
             fullPath := SubStr(path, 2)
             return Map(
-                "rule", "optional_symbol",
-                "lookup", LanguageConstants.MarkerPlaceholder LanguageConstants.MarkerOptionalLookup fullPath,
+                "rule", "optional_symbol_lookup",
+                "lookup", LanguageConstants.MarkerOptionalLookup fullPath,
                 "fullPath", fullPath,
                 "segments", BuildPathSegments(fullPath)
             )
         }
 
         return Map(
-            "rule", "symbol_ref",
-            "lookup", LanguageConstants.MarkerPlaceholder path,
+            "rule", "symbol_lookup",
+            "lookup", path,
             "fullPath", path,
             "segments", BuildPathSegments(path)
         )

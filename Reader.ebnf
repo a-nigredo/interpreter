@@ -109,7 +109,7 @@ multiline_block = NEWLINE INDENT block_expression { NEWLINE block_expression } D
 block_expression = expression ;
 
 (* Atom / Tokens *)
-atom = lambda_invoke_atom | operator_zero_arg_invoke_atom | optional_symbol_ref | symbol_ref | placeholder | identifier | operator_symbol | number | string | boolean ;
+atom = lambda_invoke_atom | operator_zero_arg_invoke_atom | optional_symbol_lookup | symbol_lookup | placeholder | placeholder_path | operator_symbol | number | string | boolean ;
 
 (* @ invokes only lambda values resolved from the environment. *)
 lambda_invoke_atom = "@" symbol_path ;
@@ -120,9 +120,10 @@ operator_zero_arg_invoke_atom = "^" symbol_path ;
 (* Lambda invocation with arguments is parsed as an application whose head is
    an operator symbol token starting with "@" (for example "@add"). *)
 
-symbol_ref = "$" symbol_path ;
-optional_symbol_ref = "$?" symbol_path ;
-placeholder = "$" [ "." path_segment { "." path_segment } ] ;
+symbol_lookup = symbol_path ;
+optional_symbol_lookup = "?" symbol_path ;
+placeholder = "$" ;
+placeholder_path = "$." path_segment { "." path_segment } ;
 symbol_path = path_segment { "." path_segment } ;
 path_segment = IDENT | NUMBER ;
 

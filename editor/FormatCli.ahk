@@ -409,7 +409,7 @@ class Formatter {
             if (token.value = "")
                 return "$"
             if (SubStr(token.value, 1, 1) = "?")
-                return "$?" SubStr(token.value, 2)
+                return token.value
             return token.value
         }
 

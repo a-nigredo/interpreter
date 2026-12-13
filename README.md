@@ -17,7 +17,7 @@ evaluator.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 
 ## Syntax
 
-- Source uses prefix expressions: `+ 1 2`. Parentheses group one local expression, for example `- (unix-timestamp $now) 10`.
+- Source uses prefix expressions: `+ 1 2`. Parentheses group one local expression, for example `- (unix-timestamp now) 10`.
 - Application calls can also use an indented argument list: after the call head, each indented line is one argument expression (equivalent to inline arguments).
 - Block forms (`let`, `if`, `when`, `cond`, etc.) use newline + indentation.
 - Tabs are not supported for indentation.
@@ -30,7 +30,7 @@ evaluator.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 - Constructor signature is `Evaluator(cacheSize := 256, initialBindings := unset, customOperators := unset)`. `initialBindings` is optional bootstrap source evaluated once against the constructor's initial context (for example `set` and `fn` declarations). It is source text, not a legacy pair-list format. Pass constructor-time custom operators as a `Map` from symbol name to callable callback.
 - Strings can use double quotes or backticks as delimiters. Backtick escapes in double-quoted strings support `` `n``, `` `r``, and `` `t``; doubled delimiters represent a literal delimiter inside either string form.
 - Atoms include numbers (including decimals and exponents), `t`, `nil`, strings, identifiers, and operator symbols.
-- Identifiers are looked up from the evaluation environment (for example `count`, `user.name`, `items.1`); `$foo.bar.baz` explicitly references a nested symbol path, and `$?foo.bar.baz` performs the same lookup but returns `nil` when the path is missing or falsey.
+- Identifiers are looked up from the evaluation environment (for example `count`, `user.name`, `items.1`); `?foo.bar.baz` performs the same lookup but returns `nil` when the path is missing or falsey.
 - Use `@name` to invoke a lambda from the environment, for zero or more arguments (for example `@adder 1 2` or `@clock`).
 - Use `^name` to invoke a named operator with zero arguments (for example `^now-op`).
 - `@` is lambda-only: the target must resolve to a `fn` value.
@@ -54,7 +54,7 @@ evaluator.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 
 - `Reader.ahk` provides a reusable AutoHotkey v2 tokenizer and reader for the same indentation-based grammar.
 - `Reader.Lex(source)` returns lexer tokens.
-- `Reader.Read(source)` returns read values (`SExpression`, scalars, and `$` symbol objects).
+- `Reader.Read(source)` returns read values (`SExpression`, scalars, and symbol lookup objects).
 
 ```autohotkey
 #Include Reader.ahk
@@ -208,38 +208,38 @@ env := Map(
     "user", Map("profile", Map("name", "Grace")),
     "items", ["tea", "coffee"]
 )
-evaluator.Eval("if $enabled `"yes`" $name", env)
-evaluator.Eval("$user.profile.name", env)
-evaluator.Eval("get $items 2", env)
+evaluator.Eval("if enabled `"yes`" name", env)
+evaluator.Eval("user.profile.name", env)
+evaluator.Eval("get items 2", env)
 ```
 
 Use `array` to construct arrays in source. Both `get` and dotted symbol paths use AutoHotkey's 1-based array indexing:
 
 ```text
 let items = array "tea" "coffee"
-  concat $items.1 " and " $items.2
+  concat items.1 " and " items.2
 ```
 
 Use `same-array?` to compare arrays by shape and values:
 
 ```text
 let left = array 1 2, right = array 1 2
-  same-array? $left $right ; t
+  same-array? left right ; t
 ```
 
 Use `same-elements?` to compare arrays by content regardless of top-level order:
 
 ```text
 let left = array 1 2 2 3, right = array 3 2 1 2
-  same-elements? $left $right ; t
+  same-elements? left right ; t
 ```
 
 Use `set` to assign variables in the current environment:
 
 ```autohotkey
 context := Map()
-evaluator.Eval("set name = `"Ada`", greeting = concat `"Hello, `" $name", context)
-evaluator.Eval("concat $greeting `"!`"", context) ; "Hello, Ada!"
+evaluator.Eval("set name = `"Ada`", greeting = concat `"Hello, `" name", context)
+evaluator.Eval("concat greeting `"!`"", context) ; "Hello, Ada!"
 ```
 
 Block-style `set` is also supported:
@@ -247,8 +247,8 @@ Block-style `set` is also supported:
 ```text
 set
   name = "Ada"
-  greeting = concat "Hello, " $name
-concat $greeting "!" ; "Hello, Ada!"
+  greeting = concat "Hello, " name
+concat greeting "!" ; "Hello, Ada!"
 ```
 
 Bindings are evaluated and assigned sequentially, so each value can reference earlier assignments. A supplied Map or plain object is modified in place; without one, assignments last only for the current evaluation. Existing names are overwritten. Assignments made before an error remain in the environment. `let` and function bodies use local copies, so their assignments do not modify the outer environment. Values can be any AutoHotkey value, including nested maps and arrays.
@@ -270,25 +270,25 @@ set retries = 3, timeout = 30
 
 ; Block: better for longer values and multiple bindings
 set
-  endpoint = concat "https://" $host "/api/v1/items"
-  authHeader = concat "Bearer " $token
-  requestTimeout = + $timeout 10
+  endpoint = concat "https://" host "/api/v1/items"
+  authHeader = concat "Bearer " token
+  requestTimeout = + timeout 10
 ```
 
 Use `let` for temporary local bindings and `func` for functions that capture their surrounding values:
 
 ```text
-let factor = 3, scale = fn value => * $value $factor
+let factor = 3, scale = fn value => * value factor
   @scale 7
 ```
 
-`let` bindings are written as alternating names and value expressions without a separate pair of parentheses around every binding. Initializers are evaluated in the environment outside the new bindings. Lambda parameters and local bindings are referenced with `$`, just like environment variables.
+`let` bindings are written as alternating names and value expressions without a separate pair of parentheses around every binding. Initializers are evaluated in the environment outside the new bindings. Lambda parameters and local bindings are referenced directly by name.
 
 Use `let*` instead when later initializers depend on earlier bindings:
 
 ```text
-let* price = 10, tax = * $price 0.2, total = + $price $tax
-  $total ; 12
+let* price = 10, tax = * price 0.2, total = + price tax
+  total ; 12
 ```
 
 Like nested `let` forms, each initializer runs in the scope of the preceding bindings. The first initializer runs in the outer environment; the body and later initializers use local scopes. Repeated names are allowed and shadow earlier bindings.
@@ -296,29 +296,29 @@ Like nested `let` forms, each initializer runs in the scope of the preceding bin
 Use `if-let` and `when-let` for one-time conditional bindings:
 
 ```text
-if-let name = $?user.name
-  concat "Hello, " $name
+if-let name = ?user.name
+  concat "Hello, " name
 "Hello, guest"
 
-when-let token = $?session.token
-  set auth-header = concat "Bearer " $token
+when-let token = ?session.token
+  set auth-header = concat "Bearer " token
 ```
 
 Use `or` to look up an environment variable or nested path and optionally supply a fallback. The fallback is one expression:
 
 ```text
-or $name "guest"
-or $user.name "guest"
-or $count 0
+or name "guest"
+or user.name "guest"
+or count 0
 ```
 
-Without a fallback, a missing variable raises an error. In a larger expression, use `or` as an expression, for example `concat "Hello, " or $user.name "guest"`.
+Without a fallback, a missing variable raises an error. In a larger expression, use `or` as an expression, for example `concat "Hello, " or user.name "guest"`.
 
 When the fallback is `nil`, use the optional lookup shorthand:
 
 ```text
-$?name              ; or $name nil
-$?user.profile.name ; or $user.profile.name nil
+?name              ; or name nil
+?user.profile.name ; or user.profile.name nil
 ```
 
 Like `or`, this also returns `nil` for falsey values and for lookup errors such as a missing key or an invalid path through a scalar.
