@@ -25,11 +25,22 @@ const readBtnEl = document.getElementById("btn-read");
 const formatBtnEl = document.getElementById("btn-format");
 const formatCopyBtnEl = document.getElementById("btn-format-copy");
 const indentSizeEl = document.getElementById("indent-size");
+const toggleTreeBtnEl = document.getElementById("btn-toggle-tree");
+const expandAllBtnEl = document.getElementById("btn-expand-all");
+const collapseAllBtnEl = document.getElementById("btn-collapse-all");
 const apiBaseUrl = window.location.origin;
 let lastEvalResponseText = "No evaluation response yet.";
+let lastReadTree = null;
+let lastReadSource = "";
+let liveAnalyzeTimerId = null;
+let liveAnalyzeRequestId = 0;
 const EDITOR_SETTINGS_KEY = "evaluator.editor.settings";
 const DEFAULT_INDENT_WIDTH = 2;
 let pendingIndentInsertionAfterEnter = false;
+
+const LOCAL_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+const LOCAL_KEYWORDS = new Set(["fn", "let", "let*", "set", "if", "when", "cond", "do", "if-let", "when-let", "if-let*", "if-let-error", "if-let-error*", "if-error", "if-error*"]);
+const LOCAL_SYMBOL_RE = /^[+\-*/%<>=!&|^~]+$/;
 
 function clampIndentWidth(value) {
     const numeric = Number.parseInt(value, 10);
@@ -139,6 +150,19 @@ function setFormatBusy(isBusy) {
     readBtnEl.disabled = isBusy;
 }
 
+function setAnalyzeBusy(isBusy) {
+    evalLoadingOverlayEl.classList.toggle("hidden", !isBusy);
+    textarea.disabled = isBusy;
+    evalBtnEl.disabled = isBusy;
+    readBtnEl.disabled = isBusy;
+    formatBtnEl.disabled = isBusy;
+    formatCopyBtnEl.disabled = isBusy;
+    indentSizeEl.disabled = isBusy;
+    toggleTreeBtnEl.disabled = isBusy;
+    expandAllBtnEl.disabled = isBusy;
+    collapseAllBtnEl.disabled = isBusy;
+}
+
 async function formatCodeWithBackend(code, options = {}) {
     const payload = {code};
     if (Number.isInteger(options.indentWidth)) payload.indentWidth = options.indentWidth;
@@ -174,6 +198,30 @@ async function readCodeWithBackend(code) {
         throw new Error(rawBody || `HTTP ${response.status}`);
     }
     return {payload, status: response.status, rawBody};
+}
+
+async function analyzeCodeWithBackend(code) {
+    const response = await fetch(`${apiBaseUrl}/analyze`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({code})
+    });
+    const rawBody = await response.text();
+    let payload = null;
+    try {
+        payload = rawBody ? JSON.parse(rawBody) : null;
+    } catch (_err) {
+        payload = null;
+    }
+    if (!payload || typeof payload !== "object") {
+        payload = {
+            ok: false,
+            message: rawBody || `HTTP ${response.status}`,
+            tokens: [],
+            errors: []
+        };
+    }
+    return {payload, status: response.status};
 }
 
 async function applyFormattingToEditor() {
@@ -345,19 +393,27 @@ async function evaluateCurrentCode() {
 }
 
 async function validateCurrentCodeRead() {
+    const source = textarea.value;
     readBtnEl.disabled = true;
     try {
-        const {payload, status, rawBody} = await readCodeWithBackend(textarea.value);
+        const {payload, status, rawBody} = await readCodeWithBackend(source);
         if (payload.ok) {
+            lastReadTree = payload.tree || null;
+            lastReadSource = source;
             renderEvalResult(true, "Read: valid");
             setEvalModalContent(rawBody || JSON.stringify(payload, null, 2));
+            updateEditor();
             return;
         }
 
+        lastReadTree = null;
+        lastReadSource = "";
         const message = payload.message || `HTTP ${status}`;
         renderEvalResult(false, `Read error: ${message}`);
         setEvalModalContent(rawBody || JSON.stringify(payload, null, 2));
     } catch (err) {
+        lastReadTree = null;
+        lastReadSource = "";
         renderEvalResult(false, `Read error: ${err.message}`);
         setEvalModalContent(`Read request failed:\n${err.message}`);
     } finally {
@@ -367,6 +423,185 @@ async function validateCurrentCodeRead() {
 
 function escapeHtml(str) {
     return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function tokenizeForHighlight(input) {
+    const tokens = [];
+    const lines = input.split(/\r\n|\n|\r/);
+    const breaks = input.match(/\r\n|\n|\r/g) || [];
+    let offset = 0;
+
+    const emit = (type, value, start, end = start + value.length) => {
+        tokens.push({type, value, start, end});
+    };
+
+    const classifyWord = (raw) => {
+        if (raw.startsWith("$?")) return "tok-opt-sym";
+        if (raw.startsWith("$")) return "tok-sym-ref";
+        if (raw.startsWith("@")) return "tok-function";
+        if (raw.startsWith("^")) return "tok-operator";
+        if (raw === "t" || raw === "nil") return "tok-bool";
+        if (LOCAL_NUMBER_RE.test(raw)) return "tok-number";
+        if (LOCAL_KEYWORDS.has(raw)) return "tok-keyword";
+        if (LOCAL_SYMBOL_RE.test(raw)) return "tok-operator";
+        return "tok-atom";
+    };
+
+    const tokenizeLine = (line, base) => {
+        let i = 0;
+        while (i < line.length) {
+            const ch = line[i];
+            if (ch === " " || ch === "\t") {
+                const start = i;
+                i += 1;
+                while (i < line.length && (line[i] === " " || line[i] === "\t")) i += 1;
+                emit("text", line.slice(start, i), base + start, base + i);
+                continue;
+            }
+            if (ch === "(" || ch === ")") {
+                emit("tok-paren", ch, base + i, base + i + 1);
+                i += 1;
+                continue;
+            }
+            if (line.slice(i, i + 2) === "=>") {
+                emit("tok-layout", "=>", base + i, base + i + 2);
+                i += 2;
+                continue;
+            }
+            if (line.slice(i, i + 3) === "...") {
+                emit("tok-layout", "...", base + i, base + i + 3);
+                i += 3;
+                continue;
+            }
+            if (ch === ",") {
+                emit("tok-layout", ",", base + i, base + i + 1);
+                i += 1;
+                continue;
+            }
+            if (ch === '"' || ch === "`") {
+                const quote = ch;
+                const start = i;
+                i += 1;
+                while (i < line.length) {
+                    if (line[i] === quote) {
+                        if (line[i + 1] === quote) {
+                            i += 2;
+                            continue;
+                        }
+                        i += 1;
+                        break;
+                    }
+                    i += 1;
+                }
+                emit("tok-string", line.slice(start, i), base + start, base + i);
+                continue;
+            }
+
+            const start = i;
+            i += 1;
+            while (i < line.length && !/[\s,()"`]/.test(line[i])) i += 1;
+            const raw = line.slice(start, i);
+            emit(classifyWord(raw), raw, base + start, base + i);
+        }
+    };
+
+    for (let lineNo = 0; lineNo < lines.length; lineNo += 1) {
+        tokenizeLine(lines[lineNo], offset);
+        if (lineNo < breaks.length) {
+            const nl = breaks[lineNo];
+            emit("tok-layout", nl, offset + lines[lineNo].length, offset + lines[lineNo].length + nl.length);
+        }
+        offset += lines[lineNo].length + (breaks[lineNo] || "").length;
+    }
+
+    return tokens;
+}
+
+function collectFnSignatureIndexes(tokens) {
+    const fnNameIndexes = new Set();
+    const fnParamIndexes = new Set();
+
+    const isNewlineToken = (token) => token.type === "tok-layout" && /\r\n|\n|\r/.test(token.value);
+    const isExpressionBoundary = (token) =>
+        isNewlineToken(token)
+        || (token.type === "tok-layout" && token.value === ",")
+        || (token.type === "tok-paren" && token.value === "(");
+
+    for (let i = 0; i < tokens.length; i += 1) {
+        const token = tokens[i];
+        if (!(token.type === "tok-keyword" && token.value === "fn"))
+            continue;
+
+        let prev = i - 1;
+        while (prev >= 0 && tokens[prev].type === "text") prev -= 1;
+        if (prev >= 0 && !isExpressionBoundary(tokens[prev]))
+            continue;
+
+        const identifierIndexes = [];
+        let sawArrow = false;
+        let j = i + 1;
+        while (j < tokens.length) {
+            const current = tokens[j];
+            if (current.type === "text") {
+                j += 1;
+                continue;
+            }
+            if (current.type === "tok-layout" && current.value === "=>") {
+                sawArrow = true;
+                break;
+            }
+            if (isNewlineToken(current)
+                || (current.type === "tok-layout" && current.value === ",")
+                || (current.type === "tok-paren" && current.value === ")")) {
+                break;
+            }
+            if (current.type === "tok-atom")
+                identifierIndexes.push(j);
+            j += 1;
+        }
+
+        if (identifierIndexes.length === 0)
+            continue;
+
+        if (sawArrow) {
+            identifierIndexes.forEach((idx) => fnParamIndexes.add(idx));
+            continue;
+        }
+
+        if (identifierIndexes.length >= 2) {
+            fnNameIndexes.add(identifierIndexes[0]);
+            for (let k = 1; k < identifierIndexes.length; k += 1)
+                fnParamIndexes.add(identifierIndexes[k]);
+            continue;
+        }
+
+        const loneIdentifier = identifierIndexes[0];
+        if (prev < 0 || isExpressionBoundary(tokens[prev]))
+            fnNameIndexes.add(loneIdentifier);
+        else
+            fnParamIndexes.add(loneIdentifier);
+    }
+
+    return {fnNameIndexes, fnParamIndexes};
+}
+
+function renderHighlightFromLocalTokens(code) {
+    const tokens = tokenizeForHighlight(code);
+    const {fnNameIndexes, fnParamIndexes} = collectFnSignatureIndexes(tokens);
+    let html = "";
+    for (let idx = 0; idx < tokens.length; idx += 1) {
+        const token = tokens[idx];
+        const safe = escapeHtml(token.value);
+        if (token.type === "text") html += safe;
+        else {
+            let cssClass = token.type;
+            if (fnNameIndexes.has(idx)) cssClass = "tok-fn-name";
+            else if (fnParamIndexes.has(idx)) cssClass = "tok-fn-param";
+            html += `<span class="${cssClass}">${safe}</span>`;
+        }
+    }
+    if (code.endsWith("\n")) html += " ";
+    highlightLayer.innerHTML = html;
 }
 
 function renderTreeNode(node, isRoot = false) {
@@ -384,7 +619,7 @@ function renderTreeNode(node, isRoot = false) {
 
     const toggle = document.createElement("span");
     toggle.className = "tree-toggle";
-    toggle.textContent = hasChildren ? "в–ј" : "вЂў";
+    toggle.textContent = hasChildren ? "-" : "*";
     row.appendChild(toggle);
 
     const ruleSpan = document.createElement("span");
@@ -396,8 +631,8 @@ function renderTreeNode(node, isRoot = false) {
     metaSpan.className = "tree-meta";
     if (node.variant) metaSpan.textContent = `(${node.variant})`;
     else if (node.head) metaSpan.textContent = `[head: ${node.head}]`;
-    else if (node.lookup) metaSpan.textContent = `в†’ env lookup`;
-    else if (node.desugarsTo) metaSpan.textContent = `в†’ ${node.desugarsTo}`;
+    else if (node.lookup) metaSpan.textContent = "-> env lookup";
+    else if (node.desugarsTo) metaSpan.textContent = `-> ${node.desugarsTo}`;
     else if (node.scalarType) metaSpan.textContent = `(${node.scalarType})`;
     else if (node.kind) metaSpan.textContent = `(${node.kind})`;
     else if (node.semantics) metaSpan.textContent = `(${node.semantics})`;
@@ -420,73 +655,140 @@ function renderTreeNode(node, isRoot = false) {
 
         row.addEventListener("click", () => {
             const collapsed = el.classList.toggle("collapsed");
-            toggle.textContent = collapsed ? "в–¶" : "в–ј";
+            toggle.textContent = collapsed ? "+" : "-";
         });
     }
 
     return el;
 }
 
+function renderHighlightFromAnalysis(code, tokens) {
+    if (!Array.isArray(tokens) || tokens.length === 0) {
+        let fallback = escapeHtml(code);
+        if (code.endsWith("\n")) fallback += " ";
+        highlightLayer.innerHTML = fallback;
+        return;
+    }
+
+    let html = "";
+    let cursor = 1;
+
+    for (const token of tokens) {
+        const start = Number(token.start);
+        const end = Number(token.end);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < cursor || end < start || start < 1)
+            continue;
+
+        if (start > cursor)
+            html += escapeHtml(code.slice(cursor - 1, start - 1));
+
+        const lexeme = code.slice(start - 1, end);
+        const cssClass = token.cssClass || `tok-${token.kind || "atom"}`;
+        html += `<span class="${cssClass}">${escapeHtml(lexeme)}</span>`;
+        cursor = end + 1;
+    }
+
+    if (cursor <= code.length)
+        html += escapeHtml(code.slice(cursor - 1));
+    if (code.endsWith("\n")) html += " ";
+
+    highlightLayer.innerHTML = html;
+}
+
+async function analyzeAndRender(code) {
+    if (code.trim() === "") {
+        treeContainer.innerHTML = "";
+        treeContainer.textContent = "No code to analyze";
+        statusEl.textContent = "Valid (empty)";
+        statusEl.className = "ok";
+        return;
+    }
+
+    setAnalyzeBusy(true);
+    try {
+        const {payload} = await analyzeCodeWithBackend(code);
+
+        const errors = Array.isArray(payload.errors) ? payload.errors : [];
+        if (payload.ok && errors.length === 0) {
+            const variant = payload.variant || payload.tree?.variant || "form";
+            statusEl.textContent = `Valid (${variant})`;
+            statusEl.className = "ok";
+        } else {
+            const message = (errors[0] && errors[0].message) || payload.message || "Read error";
+            statusEl.textContent = `Error: ${message}`;
+            statusEl.className = "err";
+        }
+
+        treeContainer.innerHTML = "";
+        if (payload.tree) {
+            treeContainer.appendChild(renderTreeNode(payload.tree, true));
+            lastReadTree = payload.tree;
+            lastReadSource = code;
+        } else {
+            treeContainer.textContent = "No tree available";
+        }
+    } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+        statusEl.className = "err";
+        treeContainer.innerHTML = "";
+        treeContainer.textContent = "No tree available";
+    } finally {
+        setAnalyzeBusy(false);
+    }
+}
+
+async function analyzeForLiveFormatting(code, requestId) {
+    try {
+        const {payload} = await analyzeCodeWithBackend(code);
+        if (requestId !== liveAnalyzeRequestId || textarea.value !== code)
+            return;
+
+        const errors = Array.isArray(payload.errors) ? payload.errors : [];
+        if (payload.ok && errors.length === 0) {
+            const variant = payload.variant || "form";
+            statusEl.textContent = `Valid (${variant})`;
+            statusEl.className = "ok";
+        } else {
+            const message = (errors[0] && errors[0].message) || payload.message || "Read error";
+            statusEl.textContent = `Error: ${message}`;
+            statusEl.className = "err";
+        }
+    } catch (err) {
+        if (requestId !== liveAnalyzeRequestId || textarea.value !== code)
+            return;
+        statusEl.textContent = `Error: ${err.message}`;
+        statusEl.className = "err";
+    }
+}
+
+function scheduleLiveAnalyze() {
+    const code = textarea.value;
+    liveAnalyzeRequestId += 1;
+    const requestId = liveAnalyzeRequestId;
+    if (liveAnalyzeTimerId)
+        clearTimeout(liveAnalyzeTimerId);
+    liveAnalyzeTimerId = setTimeout(() => {
+        liveAnalyzeTimerId = null;
+        analyzeForLiveFormatting(code, requestId);
+    }, 120);
+}
+
+function requestTreeAnalysis() {
+    if (sidebar.classList.contains("hidden"))
+        return;
+    analyzeAndRender(textarea.value);
+}
+
 function updateEditor() {
     const code = textarea.value;
-    const tokens = tokenize(code);
-    const {ast, errors, formHeads, symPathTokens, optPathTokens, fnNameTokens, fnParamTokens} = parseProgram(tokens);
 
     // Update line numbers
     const lineCount = code.split("\n").length;
     gutter.innerHTML = Array.from({length: lineCount}, (_, i) => i + 1).join("<br>");
 
-    // Build highlighted HTML
-    let html = "";
-    tokens.forEach((tok, idx) => {
-        const safe = escapeHtml(tok.value);
-        if (tok.type === "whitespace") {
-            html += safe;
-        } else if (tok.type === "error") {
-            html += `<span class="tok-error">${safe}</span>`;
-        } else if (tok.type === "newline") {
-            html += `<span class="tok-layout">${safe}</span>`;
-        } else if (tok.type === "indent" || tok.type === "dedent") {
-            // INDENT/DEDENT are parser markers; their matching whitespace
-            // token is rendered separately above.
-        } else if (fnNameTokens.has(idx)) {
-            html += `<span class="tok-fn-name">${safe}</span>`;
-        } else if (fnParamTokens.has(idx)) {
-            html += `<span class="tok-fn-param">${safe}</span>`;
-        } else if (tok.type === "open_paren" || tok.type === "close_paren") {
-            html += `<span class="tok-paren">${safe}</span>`;
-        } else if (optPathTokens.has(idx)) {
-            html += `<span class="tok-opt-sym">${safe}</span>`;
-        } else if (symPathTokens.has(idx)) {
-            html += `<span class="tok-sym-ref">${safe}</span>`;
-        } else if (tok.type === "operator") {
-            html += `<span class="tok-operator">${safe}</span>`;
-        } else if (tok.type === "keyword") {
-            html += `<span class="tok-keyword">${safe}</span>`;
-        } else if (formHeads.has(idx)) {
-            html += `<span class="tok-function">${safe}</span>`;
-        } else if (tok.type === "atom") {
-            html += `<span class="tok-bare-str">${safe}</span>`;
-        } else {
-            html += `<span class="tok-${tok.type}">${safe}</span>`;
-        }
-    });
-
-    if (code.endsWith("\n")) html += " ";
-    highlightLayer.innerHTML = html;
-
-    // Status bar
-    if (errors.length === 0) {
-        statusEl.textContent = `Valid (${ast.variant})`;
-        statusEl.className = "ok";
-    } else {
-        statusEl.textContent = `Error: ${errors[0].message}`;
-        statusEl.className = "err";
-    }
-
-    // Render syntax tree
-    treeContainer.innerHTML = "";
-    treeContainer.appendChild(renderTreeNode(ast, true));
+    // Render highlighting locally for immediate feedback.
+    renderHighlightFromLocalTokens(code);
+    scheduleLiveAnalyze();
 }
 
 // Auto-closing and smart bracket/quote editing
@@ -716,33 +1018,32 @@ document.addEventListener("keydown", (e) => {
     }
 });
 
-const toggleTreeBtn = document.getElementById("btn-toggle-tree");
-toggleTreeBtn.addEventListener("click", () => {
+toggleTreeBtnEl.addEventListener("click", () => {
     const isHidden = sidebar.classList.toggle("hidden");
-    toggleTreeBtn.textContent = isHidden ? "Show Tree" : "Hide Tree";
+    toggleTreeBtnEl.textContent = isHidden ? "Show Tree" : "Hide Tree";
+    if (!isHidden)
+        requestTreeAnalysis();
 });
 
-document.getElementById("btn-expand-all").addEventListener("click", () => {
+expandAllBtnEl.addEventListener("click", () => {
     treeContainer.querySelectorAll(".tree-node").forEach(n => {
         n.classList.remove("collapsed");
         const t = n.querySelector(".tree-toggle");
-        if (t && t.textContent === "в–¶") t.textContent = "в–ј";
+        if (t && t.textContent === "+") t.textContent = "-";
     });
 });
 
-document.getElementById("btn-collapse-all").addEventListener("click", () => {
+collapseAllBtnEl.addEventListener("click", () => {
     treeContainer.querySelectorAll(".tree-node:not(.root)").forEach(n => {
         if (n.querySelector(".tree-children")) {
             n.classList.add("collapsed");
             const t = n.querySelector(".tree-toggle");
-            if (t) t.textContent = "в–¶";
+            if (t) t.textContent = "+";
         }
     });
 });
 
 textarea.addEventListener("input", updateEditor);
-textarea.addEventListener("click", updateEditor);
-textarea.addEventListener("keyup", updateEditor);
 textarea.addEventListener("scroll", () => {
     highlightLayer.scrollTop = textarea.scrollTop;
     highlightLayer.scrollLeft = textarea.scrollLeft;

@@ -198,6 +198,7 @@ $ahk = Resolve-AutoHotkeyPath -Candidate $AutoHotkeyPath
 $evalCliPath = Join-Path $PSScriptRoot 'EvalCli.ahk'
 $formatCliPath = Join-Path $PSScriptRoot 'FormatCli.ahk'
 $readCliPath = Join-Path $PSScriptRoot 'ReadCli.ahk'
+$analyzeCliPath = Join-Path $PSScriptRoot 'AnalyzeCli.ahk'
 if (-not (Test-Path -LiteralPath $evalCliPath -PathType Leaf))
 {
     throw "EvalCli script was not found: $evalCliPath"
@@ -209,6 +210,10 @@ if (-not (Test-Path -LiteralPath $formatCliPath -PathType Leaf))
 if (-not (Test-Path -LiteralPath $readCliPath -PathType Leaf))
 {
     throw "ReadCli script was not found: $readCliPath"
+}
+if (-not (Test-Path -LiteralPath $analyzeCliPath -PathType Leaf))
+{
+    throw "AnalyzeCli script was not found: $analyzeCliPath"
 }
 
 $requestedPort = $Port
@@ -361,7 +366,7 @@ try
             Write-JsonResponse -Context $context -Body @{ ok = $true; service = 'eval-server' }
             continue
         }
-        elseif ($request.HttpMethod -eq 'POST' -and ($path -eq '/eval' -or $path -eq '/format' -or $path -eq '/read'))
+        elseif ($request.HttpMethod -eq 'POST' -and ($path -eq '/eval' -or $path -eq '/format' -or $path -eq '/read' -or $path -eq '/analyze'))
         {
             $reader = [System.IO.StreamReader]::new($request.InputStream, $request.ContentEncoding)
             $rawBody = $reader.ReadToEnd()
@@ -405,7 +410,12 @@ try
                 $code = $rawBody
             }
 
-            if ( [string]::IsNullOrWhiteSpace($code))
+            if ($null -eq $code -and $path -eq '/analyze')
+            {
+                $code = ''
+            }
+
+            if ($path -ne '/analyze' -and [string]::IsNullOrWhiteSpace($code))
             {
                 Write-JsonResponse -Context $context -Body @{ ok = $false; message = 'Missing code field' } -StatusCode 400
                 continue
@@ -636,6 +646,131 @@ try
                 finally
                 {
                     foreach ($pathToRemove in @($readCodePath, $readResultPath, $readStdoutPath, $readStderrPath))
+                    {
+                        if (Test-Path -LiteralPath $pathToRemove)
+                        {
+                            Remove-Item -LiteralPath $pathToRemove -Force -ErrorAction SilentlyContinue
+                        }
+                    }
+                }
+            }
+
+            if ($path -eq '/analyze')
+            {
+                Write-DiagnosticLog ("/analyze request length=" + $code.Length + " sample='" + (Format-LogText -Text $code -MaxLength 300) + "'")
+                $analyzeCodePath = Join-Path ([System.IO.Path]::GetTempPath()) ("analyze-code-" + [guid]::NewGuid().ToString('N') + '.lisp')
+                $analyzeResultPath = Join-Path ([System.IO.Path]::GetTempPath()) ("analyze-result-" + [guid]::NewGuid().ToString('N') + '.json')
+                $analyzeStdoutPath = Join-Path ([System.IO.Path]::GetTempPath()) ("analyze-stdout-" + [guid]::NewGuid().ToString('N') + '.txt')
+                $analyzeStderrPath = Join-Path ([System.IO.Path]::GetTempPath()) ("analyze-stderr-" + [guid]::NewGuid().ToString('N') + '.txt')
+
+                try
+                {
+                    Set-Content -LiteralPath $analyzeCodePath -Value $code -Encoding UTF8 -NoNewline
+                    $analyzeArgs = @('/ErrorStdOut', $analyzeCliPath, $analyzeCodePath, $analyzeResultPath)
+                    $analyzeProcess = Start-Process -FilePath $ahk -ArgumentList $analyzeArgs `
+                    -PassThru -NoNewWindow `
+                    -RedirectStandardOutput $analyzeStdoutPath -RedirectStandardError $analyzeStderrPath
+
+                    $analyzeTimedOut = $false
+                    try
+                    {
+                        Wait-Process -Id $analyzeProcess.Id -Timeout $EvalTimeoutSeconds
+                    }
+                    catch
+                    {
+                        $analyzeTimedOut = $true
+                        Stop-Process -Id $analyzeProcess.Id -Force -ErrorAction SilentlyContinue
+                    }
+
+                    $analyzeStdout = if (Test-Path -LiteralPath $analyzeStdoutPath)
+                    {
+                        Get-Content -LiteralPath $analyzeStdoutPath -Raw
+                    }
+                    else
+                    {
+                        ''
+                    }
+                    $analyzeStderr = if (Test-Path -LiteralPath $analyzeStderrPath)
+                    {
+                        Get-Content -LiteralPath $analyzeStderrPath -Raw
+                    }
+                    else
+                    {
+                        ''
+                    }
+
+                    if ($analyzeTimedOut)
+                    {
+                        Write-DiagnosticLog "/analyze response status=504 reason=timeout"
+                        Write-JsonResponse -Context $context -Body @{ ok = $false; message = "Analyze timed out after $EvalTimeoutSeconds second(s)" } -StatusCode 504
+                        continue
+                    }
+
+                    $analyzeExitCode = $null
+                    try
+                    {
+                        $analyzeProcess.Refresh()
+                        $analyzeExitCode = $analyzeProcess.ExitCode
+                    }
+                    catch
+                    {
+                        $analyzeExitCode = $null
+                    }
+
+                    if ($null -ne $analyzeExitCode -and $analyzeExitCode -ne 0)
+                    {
+                        Write-DiagnosticLog ("/analyze backend exitCode=" + $analyzeExitCode + " stdout='" + (Format-LogText -Text $analyzeStdout -MaxLength 500) + "' stderr='" + (Format-LogText -Text $analyzeStderr -MaxLength 500) + "'")
+                        $details = if ([string]::IsNullOrWhiteSpace($analyzeStderr))
+                        {
+                            if ([string]::IsNullOrWhiteSpace($analyzeStdout))
+                            {
+                                "Analyze backend failed with exit code $analyzeExitCode."
+                            }
+                            else
+                            {
+                                $analyzeStdout.Trim()
+                            }
+                        }
+                        else
+                        {
+                            $analyzeStderr.Trim()
+                        }
+                        Write-DiagnosticLog ("/analyze response status=500 body='" + (Format-LogText -Text $details -MaxLength 500) + "'")
+                        Write-JsonResponse -Context $context -Body @{ ok = $false; message = $details } -StatusCode 500
+                        continue
+                    }
+
+                    if (-not (Test-Path -LiteralPath $analyzeResultPath))
+                    {
+                        Write-DiagnosticLog ("/analyze response status=500 reason=missing-output stdout='" + (Format-LogText -Text $analyzeStdout -MaxLength 500) + "' stderr='" + (Format-LogText -Text $analyzeStderr -MaxLength 500) + "'")
+                        Write-JsonResponse -Context $context -Body @{ ok = $false; message = 'Analyze backend produced no output.' } -StatusCode 500
+                        continue
+                    }
+
+                    $analyzeResult = Get-Content -LiteralPath $analyzeResultPath -Raw
+                    try
+                    {
+                        $parsedPayload = $analyzeResult | ConvertFrom-Json
+                        $statusCode = if ($parsedPayload.ok) { 200 } else { 400 }
+                        Write-DiagnosticLog ("/analyze response status=" + $statusCode + " body='" + (Format-LogText -Text $analyzeResult -MaxLength 500) + "'")
+                        Write-JsonResponse -Context $context -Body $analyzeResult -StatusCode $statusCode
+                    }
+                    catch
+                    {
+                        Write-DiagnosticLog ("/analyze response status=500 reason=invalid-json body='" + (Format-LogText -Text $analyzeResult -MaxLength 500) + "'")
+                        Write-JsonResponse -Context $context -Body @{
+                            ok = $false
+                            message = 'Analyze backend output was not valid JSON'
+                            result = $analyzeResult
+                            stdout = $analyzeStdout
+                            stderr = $analyzeStderr
+                        } -StatusCode 500
+                    }
+                    continue
+                }
+                finally
+                {
+                    foreach ($pathToRemove in @($analyzeCodePath, $analyzeResultPath, $analyzeStdoutPath, $analyzeStderrPath))
                     {
                         if (Test-Path -LiteralPath $pathToRemove)
                         {

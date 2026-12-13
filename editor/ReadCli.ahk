@@ -52,6 +52,71 @@ Join(items, separator) {
     return result
 }
 
+BuildPathSegments(path) {
+    segments := []
+    if (path = "")
+        return segments
+    parts := StrSplit(path, LanguageConstants.PathSeparator)
+    for part in parts {
+        if (part = "")
+            continue
+        segments.Push(Map("rule", "path_segment", "value", part))
+    }
+    return segments
+}
+
+BuildTreeNode(value) {
+    if (value is SExpression) {
+        children := []
+        for item in value.items
+            children.Push(BuildTreeNode(item))
+        node := Map("rule", "s-expression", "children", children)
+        if (value.items.Length > 0) {
+            head := value.items[1]
+            if (head is String)
+                node["head"] := head
+            else if IsObject(head) && head.HasOwnProp("symbol")
+                node["head"] := head.symbol
+        }
+        return node
+    }
+
+    if IsObject(value) && value.HasOwnProp("symbol") {
+        path := value.symbol ""
+        if (path = "")
+            return Map("rule", "placeholder", "lookup", LanguageConstants.MarkerPlaceholder)
+
+        if (SubStr(path, 1, 1) = LanguageConstants.MarkerOptionalLookup) {
+            fullPath := SubStr(path, 2)
+            return Map(
+                "rule", "optional_symbol",
+                "lookup", LanguageConstants.MarkerPlaceholder LanguageConstants.MarkerOptionalLookup fullPath,
+                "fullPath", fullPath,
+                "segments", BuildPathSegments(fullPath)
+            )
+        }
+
+        return Map(
+            "rule", "symbol_ref",
+            "lookup", LanguageConstants.MarkerPlaceholder path,
+            "fullPath", path,
+            "segments", BuildPathSegments(path)
+        )
+    }
+
+    if (value is String)
+        return Map("rule", "scalar", "scalarType", "string", "value", value)
+    if (value is Integer || value is Float)
+        return Map("rule", "scalar", "scalarType", "number", "value", value)
+
+    return Map("rule", "scalar", "scalarType", "literal", "value", value "")
+}
+
+BuildReadTree(value) {
+    variant := value is SExpression ? "form" : "scalar"
+    return Map("rule", "source", "variant", variant, "children", [BuildTreeNode(value)])
+}
+
 Emit(path, payload) {
     json := ToJson(payload)
     if (path != "")
@@ -75,8 +140,8 @@ if !FileExist(codePath) {
 code := FileRead(codePath, "UTF-8")
 
 try {
-    Reader.Read(code)
-    Emit(outputPath, Map("ok", true, "message", "Parse OK"))
+    parsed := Reader.Read(code)
+    Emit(outputPath, Map("ok", true, "message", "Read OK", "tree", BuildReadTree(parsed)))
     ExitApp(0)
 } catch as err {
     payload := Map("ok", false, "message", err.Message)
