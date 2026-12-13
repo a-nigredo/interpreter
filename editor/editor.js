@@ -428,6 +428,7 @@ function tokenizeForHighlight(input) {
     const lines = input.split(/\r\n|\n|\r/);
     const breaks = input.match(/\r\n|\n|\r/g) || [];
     let offset = 0;
+    let blockCommentDepth = 0;
 
     const emit = (type, value, start, end = start + value.length) => {
         tokens.push({type, value, start, end});
@@ -451,13 +452,48 @@ function tokenizeForHighlight(input) {
 
     const tokenizeLine = (line, base) => {
         let i = 0;
+
+        const emitBlockComment = () => {
+            const start = i;
+            while (i < line.length) {
+                if (line.slice(i, i + 2) === "#|") {
+                    blockCommentDepth += 1;
+                    i += 2;
+                    continue;
+                }
+                if (line.slice(i, i + 2) === "|#") {
+                    blockCommentDepth -= 1;
+                    i += 2;
+                    if (blockCommentDepth === 0)
+                        break;
+                    continue;
+                }
+                i += 1;
+            }
+            emit("tok-comment", line.slice(start, i), base + start, base + i);
+        };
+
         while (i < line.length) {
+            if (blockCommentDepth > 0) {
+                emitBlockComment();
+                continue;
+            }
+
             const ch = line[i];
             if (ch === " " || ch === "\t") {
                 const start = i;
                 i += 1;
                 while (i < line.length && (line[i] === " " || line[i] === "\t")) i += 1;
                 emit("text", line.slice(start, i), base + start, base + i);
+                continue;
+            }
+            if (ch === ";") {
+                emit("tok-comment", line.slice(i), base + i, base + line.length);
+                break;
+            }
+            if (line.slice(i, i + 2) === "#|") {
+                blockCommentDepth = 1;
+                emitBlockComment();
                 continue;
             }
             if (ch === "(" || ch === ")") {
@@ -526,6 +562,7 @@ function collectFnSignatureIndexes(tokens) {
     const isNewlineToken = (token) => token.type === "tok-layout" && /\r\n|\n|\r/.test(token.value);
     const isExpressionBoundary = (token) =>
         isNewlineToken(token)
+        || token.type === "tok-comment"
         || (token.type === "tok-layout" && token.value === ",")
         || (token.type === "tok-paren" && token.value === "(");
 
@@ -552,6 +589,8 @@ function collectFnSignatureIndexes(tokens) {
                 sawArrow = true;
                 break;
             }
+            if (current.type === "tok-comment")
+                break;
             if (isNewlineToken(current)
                 || (current.type === "tok-layout" && current.value === ",")
                 || (current.type === "tok-paren" && current.value === ")")) {

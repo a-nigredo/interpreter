@@ -1,6 +1,8 @@
 (* Generic Prefix + Indentation grammar *)
 (* Indentation uses spaces only; tabs are rejected. Parentheses group local
    expressions; square brackets and braces are rejected. *)
+(* Comments follow Common Lisp style and are removed by lexing before parsing:
+   ';' starts a line comment, and '#| ... |#' is a nestable block comment. *)
 
 (* The parser requires at least one top-level item. Blank source lines are
    removed by the lexer before this token grammar is applied. *)
@@ -132,5 +134,10 @@ operator_symbol = SYMBOL ;
 number = NUMBER ;
 string = STRING ;
 boolean = "t" | "nil" ;
+
+(* Lexical comment forms, consumed before tokenization and not emitted as
+   grammar tokens. *)
+line_comment = ";" { ? any char except CR and LF ? } ;
+block_comment = "#|" { block_comment | ? any char sequence not starting '#|' or '|#' ? } "|#" ;
 
 KEYWORD = "set" | "fn" | "let" | "let*" | "if" | "when" | "cond" | "do" | "if-let" | "when-let" | "if-let*" | "if-let-error" | "if-let-error*" | "if-error" | "if-error*" ;

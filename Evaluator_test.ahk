@@ -568,17 +568,30 @@ AssertEval("named variadic declaration", Lines(
     "  length rest",
     "count-items 10 20 30 40"
 ), 3)
+semicolon := Chr(59)
+AssertEval("semicolon line comment is ignored", Lines(
+    semicolon " full line comment",
+    "+ 1 2"
+), 3)
+AssertEval("semicolon inline comment is ignored", Lines(
+    "+ 1 2 " semicolon " trailing comment"
+), 3)
+AssertEval("block comment is ignored", Lines(
+    "#| block comment |#",
+    "+ 2 3"
+), 5)
+AssertEval("nested block comments are ignored", Lines(
+    "#| outer #| inner |# outer |#",
+    "+ 3 4"
+), 7)
+AssertEval("comment markers inside strings are literal text", "concat ``value " semicolon " #|not comment|#`` ``!``", "value " semicolon " #|not comment|#!")
+AssertThrows("unterminated block comment is rejected", "#| never closes", "Unterminated block comment")
 AssertThrows("tabs in indentation are rejected", "let`n`tvalue = 1`n+ value 1", "Tabs are not supported for indentation")
 
 readerTokens := Reader.Lex("1")
 readerInvalidState := {tokens: readerTokens, index: readerTokens.Length + 1, source: "1"}
 AssertActionThrows("reader current out-of-bounds is explicit", () => Reader._Current(readerInvalidState), "Parser token index out of bounds")
 AssertActionThrows("reader peek out-of-bounds is explicit", () => Reader._Peek(readerInvalidState, 0), "Parser token index out of bounds")
-
-
-
-
-
 
 
 

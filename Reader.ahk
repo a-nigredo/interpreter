@@ -94,6 +94,7 @@ class Reader {
     }
 
     static Lex(source) {
+        source := Reader._MaskComments(source)
         tokens := []
         indentStack := [0]
 
@@ -138,6 +139,111 @@ class Reader {
 
         Reader._PushToken(tokens, LanguageConstants.TokenKindEof, LanguageConstants.TokenValueEof, StrLen(source) + 1)
         return tokens
+    }
+
+    static _MaskComments(source) {
+        if (source = "")
+            return source
+
+        result := ""
+        i := 1
+        n := StrLen(source)
+        blockDepth := 0
+        blockStart := 0
+
+        while (i <= n) {
+            ch := SubStr(source, i, 1)
+            next := SubStr(source, i + 1, 1)
+
+            if (blockDepth > 0) {
+                if (ch = "#" && next = "|") {
+                    blockDepth += 1
+                    result .= "  "
+                    i += 2
+                    continue
+                }
+                if (ch = "|" && next = "#") {
+                    blockDepth -= 1
+                    result .= "  "
+                    i += 2
+                    continue
+                }
+                if (ch = "`r" || ch = "`n")
+                    result .= ch
+                else
+                    result .= " "
+                i += 1
+                continue
+            }
+
+            if (ch = '"' || ch = "``") {
+                parsed := Reader._MaskStringLiteral(source, i)
+                result .= parsed.text
+                i := parsed.nextPos
+                continue
+            }
+
+            if (ch = ";") {
+                while (i <= n) {
+                    current := SubStr(source, i, 1)
+                    if (current = "`r" || current = "`n")
+                        break
+                    result .= " "
+                    i += 1
+                }
+                continue
+            }
+
+            if (ch = "#" && next = "|") {
+                blockDepth := 1
+                blockStart := i
+                result .= "  "
+                i += 2
+                continue
+            }
+
+            result .= ch
+            i += 1
+        }
+
+        if (blockDepth > 0)
+            throw ReadError("Unterminated block comment", source, blockStart)
+
+        return result
+    }
+
+    static _MaskStringLiteral(source, startPos) {
+        quote := SubStr(source, startPos, 1)
+        i := startPos + 1
+        n := StrLen(source)
+        text := quote
+
+        while (i <= n) {
+            current := SubStr(source, i, 1)
+            text .= current
+
+            if (current = quote) {
+                if (SubStr(source, i + 1, 1) = quote) {
+                    text .= quote
+                    i += 2
+                    continue
+                }
+                return {text: text, nextPos: i + 1}
+            }
+
+            if (quote != "``" && current = "``" && i < n) {
+                text .= SubStr(source, i + 1, 1)
+                i += 2
+                continue
+            }
+
+            if (current = "`r" || current = "`n")
+                return {text: text, nextPos: i + 1}
+
+            i += 1
+        }
+
+        return {text: text, nextPos: i}
     }
 
     static _TokenizeLine(tokens, source, lineText, lineStart, indentStack) {
