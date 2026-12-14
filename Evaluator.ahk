@@ -284,6 +284,14 @@ class Evaluator {
             specialForm := _GetSpecialFormName(expression.items[1])
             if (specialForm = Evaluator._FormFunc || specialForm = Evaluator._FormDefine)
                 return {expression: expression, nextPlaceholderIndex: nextPlaceholderIndex}
+            if (specialForm = Evaluator._FormLet || specialForm = Evaluator._FormLetSequential)
+                return _RewriteLetFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex)
+            if (specialForm = Evaluator._FormIfLet
+                || specialForm = Evaluator._FormIfLetError
+                || specialForm = Evaluator._FormWhenLet)
+                return _RewriteSingleBindingFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex)
+            if (specialForm = Evaluator._FormSet)
+                return {expression: expression, nextPlaceholderIndex: nextPlaceholderIndex}
 
             rewrittenItems := []
             for item in expression.items {
@@ -311,6 +319,45 @@ class Evaluator {
                 expression: SExpression(_ReplaceDirectPlaceholders(rewrittenItems, parameterName)),
                 nextPlaceholderIndex: nextPlaceholderIndex
             }
+        }
+
+        ; Let binding initializers keep their own placeholder behavior so
+        ; shorthand lambdas there do not alter the outer explicit fn arity.
+        _RewriteLetFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex) {
+            rewrittenItems := [expression.items[1]]
+
+            if (expression.items.Length >= 2)
+                rewrittenItems.Push(expression.items[2])
+
+            index := 3
+            while (index <= expression.items.Length) {
+                nested := _RewriteFunctionBodyPlaceholders(expression.items[index], parameters, nextPlaceholderIndex)
+                rewrittenItems.Push(nested.expression)
+                nextPlaceholderIndex := nested.nextPlaceholderIndex
+                index += 1
+            }
+
+            return {expression: SExpression(rewrittenItems), nextPlaceholderIndex: nextPlaceholderIndex}
+        }
+
+        ; if-let/if-let-error/when-let have one binding pair at items[2].
+        ; Keep the binding initializer as-is so its placeholder lambda behavior
+        ; remains local, but still rewrite outer fn placeholders in the body.
+        _RewriteSingleBindingFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex) {
+            rewrittenItems := [expression.items[1]]
+
+            if (expression.items.Length >= 2)
+                rewrittenItems.Push(expression.items[2])
+
+            index := 3
+            while (index <= expression.items.Length) {
+                nested := _RewriteFunctionBodyPlaceholders(expression.items[index], parameters, nextPlaceholderIndex)
+                rewrittenItems.Push(nested.expression)
+                nextPlaceholderIndex := nested.nextPlaceholderIndex
+                index += 1
+            }
+
+            return {expression: SExpression(rewrittenItems), nextPlaceholderIndex: nextPlaceholderIndex}
         }
 
         EvalInternal(source, env := 0) {

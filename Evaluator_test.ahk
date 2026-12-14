@@ -384,6 +384,15 @@ AssertEval("if-let failure branch", Lines(
 ), 0)
 
 AssertThrows("if-let accepts one binding", "if-let a = 1, b = 2 + a b", "Expected expression")
+AssertEval("if-let binding placeholder lambda does not change outer fn arity", Lines(
+    "fn foo env",
+    "  if-let pred = == env $",
+    "    cond",
+    "      @pred ``qa`` => ``q``",
+    "      t => ``t``",
+    "  ``t``",
+    "foo ``qa``"
+), "q")
 
 AssertEval("when-let success", Lines(
     "when-let value = 4",
@@ -396,11 +405,27 @@ AssertEval("when-let false returns nil", Lines(
 ), false)
 
 AssertThrows("when-let accepts one binding", "when-let a = 1, b = 2 + a b", "Expected expression")
+AssertEval("when-let binding placeholder lambda does not change outer fn arity", Lines(
+    "fn foo env",
+    "  when-let pred = == env $",
+    "    cond",
+    "      @pred ``qa`` => ``q``",
+    "      t => ``t``",
+    "foo ``qa``"
+), "q")
 
 AssertEval("if-let* sequential binding", Lines(
     "if-let* a = 2, b = + a 3",
     "  * b 2"
 ), 10)
+AssertEval("if-let* multiple placeholder bindings stay local", Lines(
+    "fn foo env",
+    "  if-let* a = == env $, b = != env $",
+    "    if and (@a ``qa``) (@b ``zz``)",
+    "      ``q``",
+    "    ``t``",
+    "foo ``qa``"
+), "q")
 
 AssertEval("if-let-error success", Lines(
     "if-let-error value = + 10 5",
@@ -413,6 +438,15 @@ AssertEval("if-let-error catches binding error and returns else", Lines(
     "  + value 1",
     "0"
 ), 0)
+AssertEval("if-let-error binding placeholder lambda does not change outer fn arity", Lines(
+    "fn foo env",
+    "  if-let-error pred = == env $",
+    "    cond",
+    "      @pred ``qa`` => ``q``",
+    "      t => ``t``",
+    "  ``t``",
+    "foo ``qa``"
+), "q")
 
 AssertEval("if-let-error* sequentially catches and returns nil", Lines(
     "if-let-error* a = get 1 1, b = + 2 3",
@@ -446,6 +480,38 @@ AssertEval("let-bound fn body placeholder adds another argument", Lines(
     "let scale = fn x => * x $",
     "  @scale 10 2"
 ), 20)
+AssertEval("let binding placeholder lambda does not change outer fn arity", Lines(
+    "fn foo env",
+    "  let l = == env $",
+    "    cond",
+    "      @l ``qa`` => ``q``",
+    "      t => ``t``",
+    "foo ``qa``"
+), "q")
+AssertEval("let multiple placeholder bindings stay local", Lines(
+    "fn foo env",
+    "  let eq-env = == env $, neq-env = != env $",
+    "    if and (@eq-env ``qa``) (@neq-env ``zz``)",
+    "      ``q``",
+    "    ``t``",
+    "foo ``qa``"
+), "q")
+AssertEval("let* multiple placeholder bindings stay local", Lines(
+    "fn foo env",
+    "  let* eq-env = == env $, eq-qa = == ``qa`` $",
+    "    if and (@eq-env ``qa``) (@eq-qa env)",
+    "      ``q``",
+    "    ``t``",
+    "foo ``qa``"
+), "q")
+AssertEval("set binding placeholder lambda does not change outer fn arity", Lines(
+    "fn foo env",
+    "  set pred = == env $",
+    "  cond",
+    "    @pred ``qa`` => ``q``",
+    "    t => ``t``",
+    "foo ``qa``"
+), "q")
 AssertEval("named fn body placeholder adds another argument", Lines(
     "fn scale-op x * x $",
     "scale-op 6 7"

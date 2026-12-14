@@ -290,6 +290,18 @@ let scale = fn x => * x $
   @scale 10 2 ; 20
 ```
 
+In binding initializer expressions, placeholder lambdas stay local to that initializer and do not add parameters to an enclosing explicit `fn`. This applies to `let`, `let*`, `if-let`, `if-let*`, `if-let-error`, `if-let-error*`, `when-let`, and `set` bindings.
+
+```text
+fn foo env
+  let eq-env = == env $, neq-env = != env $
+    if and (@eq-env `qa`) (@neq-env `zz`)
+      `q`
+    `t`
+
+foo `qa` ; `q`
+```
+
 `let` bindings are written as alternating names and value expressions without a separate pair of parentheses around every binding. Initializers are evaluated in the environment outside the new bindings. Lambda parameters and local bindings are referenced directly by name.
 
 Use `let*` instead when later initializers depend on earlier bindings:
