@@ -29,18 +29,33 @@ const toggleTreeBtnEl = document.getElementById("btn-toggle-tree");
 const expandAllBtnEl = document.getElementById("btn-expand-all");
 const collapseAllBtnEl = document.getElementById("btn-collapse-all");
 const apiBaseUrl = window.location.origin;
+const loadingTextEl = evalLoadingOverlayEl ? evalLoadingOverlayEl.querySelector(".loading-text") : null;
+const UI_BLOCK_SELECTOR = "button, input, textarea, select";
 let lastEvalResponseText = "No evaluation response yet.";
 let lastReadTree = null;
 let lastReadSource = "";
 const EDITOR_SETTINGS_KEY = "evaluator.editor.settings";
 const DEFAULT_INDENT_WIDTH = 2;
 let pendingIndentInsertionAfterEnter = false;
+let pendingBackendRequestCount = 0;
+const blockedControlState = new WeakMap();
 
 const LOCAL_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const LOCAL_KEYWORDS = new Set(["fn", "let", "let*", "set", "if", "when", "cond", "do", "and", "or", "not", "if-let", "when-let", "if-let*", "if-let-error", "if-let-error*", "if-error", "if-error*"]);
 const LOCAL_BLOCK_HEAD_KEYWORDS = ["fn", "let", "let*", "set", "if", "when", "cond", "do", "if-let", "when-let", "if-let*", "if-let-error", "if-let-error*", "if-error", "if-error*"];
 const LOCAL_BLOCK_HEAD_RE = new RegExp(`^(?:${LOCAL_BLOCK_HEAD_KEYWORDS.map((keyword) => keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`);
 const LOCAL_SYMBOL_RE = /^[+\-*/%<>=!&|^~]+$/;
+const LOCAL_CALL_HEAD_RE = /^[@]?[A-Za-z_][A-Za-z0-9_.!?*\-]*$/;
+
+function shouldAutoIndentAfterEnter(lineText) {
+    if (!lineText) return false;
+    if (LOCAL_BLOCK_HEAD_RE.test(lineText)) return true;
+    if (/\s/.test(lineText)) return false;
+    if (lineText === "t" || lineText === "nil") return false;
+    if (lineText.startsWith("?") || lineText.startsWith("^") || lineText.startsWith("$")) return false;
+    if (LOCAL_NUMBER_RE.test(lineText)) return false;
+    return LOCAL_SYMBOL_RE.test(lineText) || LOCAL_CALL_HEAD_RE.test(lineText);
+}
 
 function clampIndentWidth(value) {
     const numeric = Number.parseInt(value, 10);
@@ -137,30 +152,56 @@ async function copyTextToClipboard(text) {
     document.body.removeChild(copyArea);
 }
 
-function setEvaluationBusy(isBusy) {
+function setGlobalBusyUi(isBusy, message = "Waiting for response...") {
+    if (loadingTextEl) loadingTextEl.textContent = message;
     evalLoadingOverlayEl.classList.toggle("hidden", !isBusy);
-    evalBtnEl.disabled = isBusy;
-    readBtnEl.disabled = isBusy;
+
+    document.querySelectorAll(UI_BLOCK_SELECTOR).forEach((controlEl) => {
+        if (isBusy) {
+            if (!blockedControlState.has(controlEl)) {
+                blockedControlState.set(controlEl, !!controlEl.disabled);
+            }
+            controlEl.disabled = true;
+            return;
+        }
+
+        if (blockedControlState.has(controlEl)) {
+            controlEl.disabled = blockedControlState.get(controlEl);
+            blockedControlState.delete(controlEl);
+        }
+    });
+}
+
+function beginBackendRequest(message = "Waiting for response...") {
+    pendingBackendRequestCount += 1;
+    setGlobalBusyUi(true, message);
+}
+
+function endBackendRequest() {
+    pendingBackendRequestCount = Math.max(0, pendingBackendRequestCount - 1);
+    if (pendingBackendRequestCount === 0) {
+        setGlobalBusyUi(false);
+    }
+}
+
+function setEvaluationBusy(isBusy) {
+    if (isBusy) beginBackendRequest("Evaluating...");
+    else endBackendRequest();
+}
+
+function setReadBusy(isBusy) {
+    if (isBusy) beginBackendRequest("Reading...");
+    else endBackendRequest();
 }
 
 function setFormatBusy(isBusy) {
-    formatBtnEl.disabled = isBusy;
-    formatCopyBtnEl.disabled = isBusy;
-    indentSizeEl.disabled = isBusy;
-    readBtnEl.disabled = isBusy;
+    if (isBusy) beginBackendRequest("Formatting...");
+    else endBackendRequest();
 }
 
 function setAnalyzeBusy(isBusy) {
-    evalLoadingOverlayEl.classList.toggle("hidden", !isBusy);
-    textarea.disabled = isBusy;
-    evalBtnEl.disabled = isBusy;
-    readBtnEl.disabled = isBusy;
-    formatBtnEl.disabled = isBusy;
-    formatCopyBtnEl.disabled = isBusy;
-    indentSizeEl.disabled = isBusy;
-    toggleTreeBtnEl.disabled = isBusy;
-    expandAllBtnEl.disabled = isBusy;
-    collapseAllBtnEl.disabled = isBusy;
+    if (isBusy) beginBackendRequest("Analyzing...");
+    else endBackendRequest();
 }
 
 async function formatCodeWithBackend(code, options = {}) {
@@ -394,7 +435,7 @@ async function evaluateCurrentCode() {
 
 async function validateCurrentCodeRead() {
     const source = textarea.value;
-    readBtnEl.disabled = true;
+    setReadBusy(true);
     try {
         const {payload, status, rawBody} = await readCodeWithBackend(source);
         if (payload.ok) {
@@ -417,7 +458,7 @@ async function validateCurrentCodeRead() {
         renderEvalResult(false, `Read error: ${err.message}`);
         setEvalModalContent(`Read request failed:\n${err.message}`);
     } finally {
-        readBtnEl.disabled = false;
+        setReadBusy(false);
     }
 }
 
@@ -895,7 +936,7 @@ textarea.addEventListener("keydown", async (e) => {
         const lineStart = val.lastIndexOf("\n", start - 1) + 1;
         const currentIndent = (val.slice(lineStart, start).match(/^ */) || [""])[0];
         const lineText = val.slice(lineStart, start).trim();
-        const blockHead = LOCAL_BLOCK_HEAD_RE.test(lineText);
+        const blockHead = shouldAutoIndentAfterEnter(lineText);
         const nextIndent = blockHead ? currentIndent + getActiveIndentUnit() : currentIndent;
         const insert = "\n" + nextIndent;
         textarea.value = val.slice(0, start) + insert + val.slice(end);

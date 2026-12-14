@@ -45,11 +45,15 @@ class Formatter {
             }
         }
 
-        ; Token-based formatting: reject clearly invalid text via tokenizer
-        ; errors, but do not require a fully parseable program.
+        ; Strict formatting mode: input must satisfy reader grammar.
+        Reader.Read(code)
+
+        ; Token-based rendering keeps the existing source style stable while
+        ; still preferring block forms where available.
         tokens := Reader.Lex(code)
 
         baseLines := Formatter.BuildLogicalLines(tokens)
+        baseLines := Formatter.NormalizeImplicitApplicationBlocks(baseLines)
         baseLines := Formatter.NormalizeImplicitBindingBlocks(baseLines)
         baseLines := Formatter.PreferBlockSetBindings(baseLines)
         baseText := Formatter.RenderLines(baseLines, indentWidth)
@@ -57,7 +61,54 @@ class Formatter {
             baseText := code
         baseText := Formatter.StripTrailingSpaces(baseText)
 
+        ; Guardrail: formatter output must remain grammar-valid.
+        Reader.Read(baseText)
+
         return baseText
+    }
+
+    static NormalizeImplicitApplicationBlocks(lines) {
+        normalized := []
+        for _, line in lines
+            normalized.Push({indent: line.indent, tokens: line.tokens})
+
+        i := 1
+        while (i <= normalized.Length) {
+            line := normalized[i]
+            if (line.tokens.Length != 1) {
+                i += 1
+                continue
+            }
+
+            headToken := line.tokens[1]
+            if (headToken.kind != LanguageConstants.TokenKindIdentifier && headToken.kind != LanguageConstants.TokenKindSymbol) {
+                i += 1
+                continue
+            }
+
+            nextIndex := i + 1
+            if (nextIndex > normalized.Length || normalized[nextIndex].indent != line.indent) {
+                i += 1
+                continue
+            }
+
+            ; Prefer block application style: if a bare call head is followed by
+            ; sibling expressions at the same indentation level, treat them as
+            ; an implicit argument block for that call.
+            j := nextIndex
+            while (j <= normalized.Length) {
+                current := normalized[j]
+                if (current.indent < line.indent)
+                    break
+                current.indent := current.indent + 1
+                normalized[j] := current
+                j += 1
+            }
+
+            i := j
+        }
+
+        return normalized
     }
 
     static RenderLines(lines, indentWidth := 2) {
