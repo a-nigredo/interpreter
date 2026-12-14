@@ -28,9 +28,11 @@ const indentSizeEl = document.getElementById("indent-size");
 const toggleTreeBtnEl = document.getElementById("btn-toggle-tree");
 const expandAllBtnEl = document.getElementById("btn-expand-all");
 const collapseAllBtnEl = document.getElementById("btn-collapse-all");
+const toggleEvalPanelBtnEl = document.getElementById("btn-toggle-eval-panel");
 const apiBaseUrl = window.location.origin;
 const loadingTextEl = evalLoadingOverlayEl ? evalLoadingOverlayEl.querySelector(".loading-text") : null;
 const UI_BLOCK_SELECTOR = "button, input, textarea, select";
+const transientButtonTimers = new WeakMap();
 let lastEvalResponseText = "No evaluation response yet.";
 let lastReadTree = null;
 let lastReadSource = "";
@@ -466,6 +468,28 @@ function escapeHtml(str) {
     return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+function renderSegmentWithIndentDots(segment, indentState) {
+    let html = "";
+    for (let i = 0; i < segment.length; i += 1) {
+        const ch = segment[i];
+        if (ch === "\r" || ch === "\n") {
+            html += ch;
+            indentState.atLineStart = true;
+            continue;
+        }
+
+        if (indentState.atLineStart && (ch === " " || ch === "\t")) {
+            const dotCount = ch === "\t" ? getIndentWidth() : 1;
+            html += `<span class="tok-indent-dot">${"·".repeat(dotCount)}</span>`;
+            continue;
+        }
+
+        html += escapeHtml(ch);
+        indentState.atLineStart = false;
+    }
+    return html;
+}
+
 function tokenizeForHighlight(input) {
     const tokens = [];
     const lines = input.split(/\r\n|\n|\r/);
@@ -672,16 +696,17 @@ function collectFnSignatureIndexes(tokens) {
 function renderHighlightFromLocalTokens(code) {
     const tokens = tokenizeForHighlight(code);
     const {fnNameIndexes, fnParamIndexes} = collectFnSignatureIndexes(tokens);
+    const indentState = {atLineStart: true};
     let html = "";
     for (let idx = 0; idx < tokens.length; idx += 1) {
         const token = tokens[idx];
-        const safe = escapeHtml(token.value);
-        if (token.type === "text") html += safe;
+        const rendered = renderSegmentWithIndentDots(token.value, indentState);
+        if (token.type === "text") html += rendered;
         else {
             let cssClass = token.type;
             if (fnNameIndexes.has(idx)) cssClass = "tok-fn-name";
             else if (fnParamIndexes.has(idx)) cssClass = "tok-fn-param";
-            html += `<span class="${cssClass}">${safe}</span>`;
+            html += `<span class="${cssClass}">${rendered}</span>`;
         }
     }
     if (code.endsWith("\n")) html += " ";
@@ -698,6 +723,7 @@ function renderTreeNode(node, isRoot = false) {
     if (node.segments) children.push(...node.segments);
 
     const hasChildren = children.length > 0;
+    const scalarSemanticType = node.scalarType || "";
     const row = document.createElement("div");
     row.className = "tree-row";
 
@@ -720,11 +746,15 @@ function renderTreeNode(node, isRoot = false) {
     else if (node.scalarType) metaSpan.textContent = `(${node.scalarType})`;
     else if (node.kind) metaSpan.textContent = `(${node.kind})`;
     else if (node.semantics) metaSpan.textContent = `(${node.semantics})`;
+    if (scalarSemanticType)
+        metaSpan.classList.add(`tree-meta-${scalarSemanticType}`);
     row.appendChild(metaSpan);
 
     if (node.value !== undefined || node.fullPath !== undefined) {
         const valSpan = document.createElement("span");
         valSpan.className = "tree-val";
+        if (scalarSemanticType)
+            valSpan.classList.add(`tree-val-${scalarSemanticType}`);
         valSpan.textContent = node.fullPath !== undefined ? node.fullPath : node.value;
         row.appendChild(valSpan);
     }
@@ -747,8 +777,9 @@ function renderTreeNode(node, isRoot = false) {
 }
 
 function renderHighlightFromAnalysis(code, tokens) {
+    const indentState = {atLineStart: true};
     if (!Array.isArray(tokens) || tokens.length === 0) {
-        let fallback = escapeHtml(code);
+        let fallback = renderSegmentWithIndentDots(code, indentState);
         if (code.endsWith("\n")) fallback += " ";
         highlightLayer.innerHTML = fallback;
         return;
@@ -764,16 +795,16 @@ function renderHighlightFromAnalysis(code, tokens) {
             continue;
 
         if (start > cursor)
-            html += escapeHtml(code.slice(cursor - 1, start - 1));
+            html += renderSegmentWithIndentDots(code.slice(cursor - 1, start - 1), indentState);
 
         const lexeme = code.slice(start - 1, end);
         const cssClass = token.cssClass || `tok-${token.kind || "atom"}`;
-        html += `<span class="${cssClass}">${escapeHtml(lexeme)}</span>`;
+        html += `<span class="${cssClass}">${renderSegmentWithIndentDots(lexeme, indentState)}</span>`;
         cursor = end + 1;
     }
 
     if (cursor <= code.length)
-        html += escapeHtml(code.slice(cursor - 1));
+        html += renderSegmentWithIndentDots(code.slice(cursor - 1), indentState);
     if (code.endsWith("\n")) html += " ";
 
     highlightLayer.innerHTML = html;
@@ -836,6 +867,33 @@ function updateEditor() {
 
     // Keep typing feedback local-only; backend analysis is explicit via Read/Show Tree.
     renderHighlightFromLocalTokens(code);
+}
+
+function setToggleButtonActiveState(buttonEl, isActive) {
+    buttonEl.classList.toggle("active", isActive);
+    buttonEl.setAttribute("aria-pressed", isActive ? "true" : "false");
+}
+
+function flashButtonActiveState(buttonEl, durationMs = 220) {
+    if (!buttonEl) return;
+    buttonEl.classList.add("active-flash");
+    const existing = transientButtonTimers.get(buttonEl);
+    if (existing) clearTimeout(existing);
+    const timerId = setTimeout(() => {
+        buttonEl.classList.remove("active-flash");
+        transientButtonTimers.delete(buttonEl);
+    }, durationMs);
+    transientButtonTimers.set(buttonEl, timerId);
+}
+
+function syncEvalPanelToggleState() {
+    const isVisible = evalPanelEl.classList.contains("visible");
+    setToggleButtonActiveState(toggleEvalPanelBtnEl, isVisible);
+}
+
+function syncTreeToggleState() {
+    const isVisible = !sidebar.classList.contains("hidden");
+    setToggleButtonActiveState(toggleTreeBtnEl, isVisible);
 }
 
 // Auto-closing and smart bracket/quote editing
@@ -974,8 +1032,9 @@ formatCopyBtnEl.addEventListener("click", async () => {
     }, 1200);
 });
 
-document.getElementById("btn-toggle-eval-panel").addEventListener("click", () => {
+toggleEvalPanelBtnEl.addEventListener("click", () => {
     const isVisible = evalPanelEl.classList.toggle("visible");
+    syncEvalPanelToggleState();
     if (isVisible) {
         const firstNameInput = evalPanelEl.querySelector(".binding-name");
         if (firstNameInput) firstNameInput.focus();
@@ -1068,6 +1127,7 @@ document.addEventListener("keydown", (e) => {
 toggleTreeBtnEl.addEventListener("click", () => {
     const isHidden = sidebar.classList.toggle("hidden");
     toggleTreeBtnEl.textContent = isHidden ? "Show Tree" : "Hide Tree";
+    syncTreeToggleState();
     if (!isHidden)
         requestTreeAnalysis();
 });
@@ -1090,6 +1150,15 @@ collapseAllBtnEl.addEventListener("click", () => {
     });
 });
 
+document.addEventListener("click", (e) => {
+    const buttonEl = e.target.closest("button");
+    if (!buttonEl)
+        return;
+    if (buttonEl === toggleEvalPanelBtnEl || buttonEl === toggleTreeBtnEl)
+        return;
+    flashButtonActiveState(buttonEl);
+});
+
 textarea.addEventListener("input", updateEditor);
 textarea.addEventListener("scroll", () => {
     highlightLayer.scrollTop = textarea.scrollTop;
@@ -1104,4 +1173,6 @@ indentSizeEl.addEventListener("change", () => {
 });
 
 applyEditorSettings(loadEditorSettings());
+syncEvalPanelToggleState();
+syncTreeToggleState();
 

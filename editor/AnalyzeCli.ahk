@@ -73,19 +73,45 @@ BuildPathSegments(path) {
     return segments
 }
 
+GetStringSemanticType(value) {
+    if RegExMatch(value, Reader.SymbolPattern)
+        return "operator"
+    if (value = LanguageConstants.FormDefine || value = LanguageConstants.FormFunc || Reader._IsKeyword(value))
+        return "keyword"
+    return "string"
+}
+
+BuildHeadNode(value) {
+    headPayload := BuildTreeNode(value)
+    node := Map("rule", "head")
+    if (headPayload is Map) {
+        for key, payloadValue in headPayload {
+            if (key = "rule")
+                continue
+            node[key] := payloadValue
+        }
+        node["headType"] := headPayload.Has("rule") ? headPayload["rule"] : "unknown"
+        return node
+    }
+
+    node["headType"] := "scalar"
+    node["scalarType"] := GetStringSemanticType(value "")
+    node["value"] := value
+    return node
+}
+
 BuildTreeNode(value) {
     if (value is SExpression) {
         children := []
-        for item in value.items
-            children.Push(BuildTreeNode(item))
-        node := Map("rule", "s-expression", "children", children)
         if (value.items.Length > 0) {
-            head := value.items[1]
-            if (head is String)
-                node["head"] := head
-            else if IsObject(head) && head.HasOwnProp("symbol")
-                node["head"] := head.symbol
+            children.Push(BuildHeadNode(value.items[1]))
+            index := 2
+            while (index <= value.items.Length) {
+                children.Push(BuildTreeNode(value.items[index]))
+                index += 1
+            }
         }
+        node := Map("rule", "s-expression", "children", children)
         return node
     }
 
@@ -113,7 +139,7 @@ BuildTreeNode(value) {
     }
 
     if (value is String)
-        return Map("rule", "scalar", "scalarType", "string", "value", value)
+        return Map("rule", "scalar", "scalarType", GetStringSemanticType(value), "value", value)
     if (value is Integer || value is Float)
         return Map("rule", "scalar", "scalarType", "number", "value", value)
 

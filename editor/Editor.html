@@ -106,6 +106,13 @@
     border-color: var(--accent);
     color: #dbeafe;
   }
+  button.active,
+  button.active-flash {
+    background: #3b4261;
+    border-color: var(--accent);
+    color: #dbeafe;
+    box-shadow: 0 0 0 1px rgba(137, 180, 250, 0.35), 0 0 14px rgba(137, 180, 250, 0.2);
+  }
 
   #status {
     font-family: monospace;
@@ -324,6 +331,7 @@
   .tok-comment { color: var(--comment); font-style: italic; }
   .tok-error { color: #f38ba8; text-decoration: wavy underline #f38ba8; }
   .tok-layout { color: #7f849c; }
+  .tok-indent-dot { color: rgba(166, 173, 200, 0.42); }
 
   /* Sidebar: Parsed syntax tree (Hidden by default) */
   .sidebar {
@@ -346,6 +354,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
     background: var(--panel-alt);
   }
   .sidebar-header h2 {
@@ -355,9 +364,38 @@
     letter-spacing: 0.05em;
     color: #a6adc8;
   }
+  .tree-header-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .tree-legend {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    color: #9399b2;
+    white-space: nowrap;
+  }
+  .tree-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .tree-legend-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .tree-legend-operator { color: #f9e2af; }
+  .tree-legend-keyword { color: #f38ba8; }
+  .tree-legend-number { color: #fab387; }
   .tree-actions {
     display: flex;
     gap: 6px;
+    margin-left: auto;
   }
   .tree-actions button {
     padding: 3px 7px;
@@ -405,6 +443,14 @@
   .tree-rule { color: #89b4fa; font-weight: 600; }
   .tree-meta { color: #a6adc8; font-size: 11px; }
   .tree-val { color: #a6e3a1; }
+  .tree-meta-keyword { color: #f38ba8; font-weight: 600; }
+  .tree-val-keyword { color: #f38ba8; font-weight: 700; }
+  .tree-meta-number { color: #fab387; font-weight: 600; }
+  .tree-val-number { color: #fab387; font-weight: 700; }
+  .tree-meta-boolean { color: #f38ba8; font-weight: 600; }
+  .tree-val-boolean { color: #f38ba8; font-weight: 700; }
+  .tree-meta-operator { color: #f9e2af; font-weight: 600; }
+  .tree-val-operator { color: #f9e2af; font-weight: 700; }
   .tree-node.collapsed > .tree-children {
     display: none;
   }
@@ -508,7 +554,7 @@
   <div class="header-left">
     <h1>Code editor</h1>
     <button id="btn-new" title="Clear editor">New</button>
-    <button id="btn-format" class="primary" title="Format code (Ctrl+Shift+F)">Format Code</button>
+    <button id="btn-format" title="Format code (Ctrl+Shift+F)">Format Code</button>
     <label class="toolbar-field" for="indent-size">
       Indent
       <input id="indent-size" type="number" min="1" max="8" step="1" value="2" title="Spaces per indentation unit" />
@@ -518,7 +564,7 @@
   <div class="header-right">
     <button id="btn-toggle-eval-panel" title="Show/hide evaluation options">Eval Options</button>
     <button id="btn-read" title="Check if the current source reads">Read Check</button>
-    <button id="btn-eval" class="primary" title="Evaluate code (Ctrl+Enter)">Evaluate</button>
+    <button id="btn-eval" title="Evaluate code (Ctrl+Enter)">Evaluate</button>
     <span id="eval-result" title="Click to view full response" role="button" tabindex="0">Eval: idle</span>
     <span id="status" class="ok">Valid</span>
     <button id="btn-toggle-tree">Show Tree</button>
@@ -564,7 +610,14 @@
 
   <aside id="sidebar" class="sidebar hidden">
     <div class="sidebar-header">
-      <h2>Parsed syntax tree</h2>
+      <div class="tree-header-info">
+        <h2>Parsed syntax tree</h2>
+        <div class="tree-legend" aria-label="Semantic legend">
+          <span class="tree-legend-item tree-legend-operator"><span class="tree-legend-dot" aria-hidden="true"></span>Operator</span>
+          <span class="tree-legend-item tree-legend-keyword"><span class="tree-legend-dot" aria-hidden="true"></span>Keyword</span>
+          <span class="tree-legend-item tree-legend-number"><span class="tree-legend-dot" aria-hidden="true"></span>Number</span>
+        </div>
+      </div>
       <div class="tree-actions">
         <button id="btn-expand-all">Expand</button>
         <button id="btn-collapse-all">Collapse</button>
