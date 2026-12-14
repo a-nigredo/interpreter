@@ -283,6 +283,13 @@ let factor = 3, scale = fn value => * value factor
   @scale 7
 ```
 
+Inside an explicit `fn` body, a direct `$` placeholder becomes an additional parameter (in encounter order):
+
+```text
+let scale = fn x => * x $
+  @scale 10 2 ; 20
+```
+
 `let` bindings are written as alternating names and value expressions without a separate pair of parentheses around every binding. Initializers are evaluated in the environment outside the new bindings. Lambda parameters and local bindings are referenced directly by name.
 
 Use `let*` instead when later initializers depend on earlier bindings:

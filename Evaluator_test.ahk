@@ -442,6 +442,14 @@ AssertEval("map with lambda block", Lines(
 ), [2, 3, 4], envForCollections)
 AssertEval("placeholder shorthand uses first function argument", "filter items > $ 1", [2, 3], envForCollections)
 AssertEval("placeholder shorthand supports fixed left operand", "map items > 10 $", [true, true, true], envForCollections)
+AssertEval("let-bound fn body placeholder adds another argument", Lines(
+    "let scale = fn x => * x $",
+    "  @scale 10 2"
+), 20)
+AssertEval("named fn body placeholder adds another argument", Lines(
+    "fn scale-op x * x $",
+    "scale-op 6 7"
+), 42)
 AssertEval("reduce with lambda arrow", "reduce items fn acc x => + acc x 0", 6, envForCollections)
 
 ; Numeric builtins

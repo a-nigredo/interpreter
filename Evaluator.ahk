@@ -265,6 +265,54 @@ class Evaluator {
             return replacedItems
         }
 
+        _ArrayContainsValue(items, candidate) {
+            for item in items {
+                if (item = candidate)
+                    return true
+            }
+            return false
+        }
+
+        ; In explicit fn bodies, placeholders become additional lambda parameters
+        ; so forms like `fn x => * x $` evaluate as a two-argument function.
+        _RewriteFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex) {
+            if !(expression is SExpression)
+                return {expression: expression, nextPlaceholderIndex: nextPlaceholderIndex}
+            if (expression.items.Length = 0)
+                return {expression: expression, nextPlaceholderIndex: nextPlaceholderIndex}
+
+            specialForm := _GetSpecialFormName(expression.items[1])
+            if (specialForm = Evaluator._FormFunc || specialForm = Evaluator._FormDefine)
+                return {expression: expression, nextPlaceholderIndex: nextPlaceholderIndex}
+
+            rewrittenItems := []
+            for item in expression.items {
+                nested := _RewriteFunctionBodyPlaceholders(item, parameters, nextPlaceholderIndex)
+                rewrittenItems.Push(nested.expression)
+                nextPlaceholderIndex := nested.nextPlaceholderIndex
+            }
+
+            placeholderCount := _CountDirectPlaceholders(rewrittenItems)
+            if (placeholderCount = 0)
+                return {expression: SExpression(rewrittenItems), nextPlaceholderIndex: nextPlaceholderIndex}
+            if _IsPlaceholderSymbol(rewrittenItems[1])
+                throw EvaluationError("Placeholder cannot be used in operator position")
+            if (placeholderCount != 1)
+                throw EvaluationError("Shorthand function expects exactly one placeholder: " LanguageConstants.MarkerPlaceholder)
+
+            parameterName := "__arg" nextPlaceholderIndex
+            while _ArrayContainsValue(parameters, parameterName) {
+                nextPlaceholderIndex += 1
+                parameterName := "__arg" nextPlaceholderIndex
+            }
+            parameters.Push(parameterName)
+            nextPlaceholderIndex += 1
+            return {
+                expression: SExpression(_ReplaceDirectPlaceholders(rewrittenItems, parameterName)),
+                nextPlaceholderIndex: nextPlaceholderIndex
+            }
+        }
+
         EvalInternal(source, env := 0) {
             if !IsObject(env)
                 env := _CreateEnvironment()
@@ -837,9 +885,12 @@ class Evaluator {
                 parameters.Push(name)
             }
             body := []
+            nextPlaceholderIndex := 1
             index := 3
             while (index <= items.Length) {
-                body.Push(items[index])
+                rewritten := _RewriteFunctionBodyPlaceholders(items[index], parameters, nextPlaceholderIndex)
+                body.Push(rewritten.expression)
+                nextPlaceholderIndex := rewritten.nextPlaceholderIndex
                 index += 1
             }
             return LambdaFunction(parameters, body, _CopyEnvironment(env), variadic)
