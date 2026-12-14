@@ -93,7 +93,7 @@ class Evaluator {
     static _OperatorJoin := "join"
     static _OperatorSplit := "split"
     static _OperatorArray := "array"
-    static _OperatorDict := "dict"
+    static _OperatorDict := LanguageConstants.OperatorDict
     static _OperatorFirst := "first"
     static _OperatorLast := "last"
     static _OperatorLength := "length"
@@ -138,6 +138,7 @@ class Evaluator {
     static _FormDefine := LanguageConstants.FormDefine
     static _FormSet := LanguageConstants.FormSet
     static _FormAnd := LanguageConstants.FormAnd
+    static _FormOr := LanguageConstants.FormOr
     static _FormNot := LanguageConstants.FormNot
     static _OperatorGet := LanguageConstants.OperatorGet
 
@@ -594,7 +595,7 @@ class Evaluator {
                 || name = Evaluator._FormLetSequential
                 || name = Evaluator._FormFunc
                 || name = Evaluator._FormAnd
-                || name = LanguageConstants.FormOr
+                || name = Evaluator._FormOr
                 || name = Evaluator._FormNot
                 || name = Evaluator._OperatorGet
                 || name = Evaluator._FormSet
@@ -655,7 +656,7 @@ class Evaluator {
                 }
                 return result
             }
-            if (op = LanguageConstants.FormOr) {
+            if (op = Evaluator._FormOr) {
                 result := false
                 for index, item in items {
                     if (index = 1)

@@ -423,3 +423,7 @@ powershell -ExecutionPolicy Bypass -File .\RunEditor.ps1 -UseDefaultBrowser
 
 Run `.\measure-expressions.ps1 -Expression '> 1 1'` to measure repeated evaluations of the supplied prefix expression. Use `-Iterations` and `-Rounds` to adjust the workload. AutoHotkey v2 must be installed or provided with `-AutoHotkeyPath`.
 
+## Consistency checks
+
+Run `./check-language-consistency.ps1` to verify keyword and special-form consistency between `Reader.ebnf`, `Reader.ahk`, and `editor/editor.js`.
+

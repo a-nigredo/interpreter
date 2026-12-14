@@ -563,6 +563,12 @@ class Reader {
             return Reader._ParseCond(state)
         if Reader._AtKeyword(state, LanguageConstants.FormDo)
             return Reader._ParseDo(state)
+        if Reader._AtKeyword(state, LanguageConstants.FormAnd)
+            return Reader._ParseLogicalForm(state, LanguageConstants.FormAnd, stopKinds)
+        if Reader._AtKeyword(state, LanguageConstants.FormOr)
+            return Reader._ParseLogicalForm(state, LanguageConstants.FormOr, stopKinds)
+        if Reader._AtKeyword(state, LanguageConstants.FormNot)
+            return Reader._ParseLogicalForm(state, LanguageConstants.FormNot, stopKinds)
         if Reader._AtKeyword(state, LanguageConstants.FormIfLet)
             return Reader._ParseIfLet(state)
         if Reader._AtKeyword(state, LanguageConstants.FormWhenLet)
@@ -734,6 +740,14 @@ class Reader {
             index += 2
         }
         return SExpression(items, keywordToken.start, state.source)
+    }
+
+    static _ParseLogicalForm(state, form, stopKinds) {
+        token := Reader._ConsumeKeyword(state, form)
+        items := [form]
+        while (Reader._CanStartExpression(state) && !Reader._IsStopToken(Reader._Current(state), stopKinds))
+            items.Push(Reader._ParseExpression(state, false, stopKinds))
+        return SExpression(items, token.start, state.source)
     }
 
     static _ParseBindingsGroup(state) {
@@ -1078,6 +1092,9 @@ class Reader {
             || text = LanguageConstants.FormWhen
             || text = LanguageConstants.FormCond
             || text = LanguageConstants.FormDo
+            || text = LanguageConstants.FormAnd
+            || text = LanguageConstants.FormOr
+            || text = LanguageConstants.FormNot
             || text = LanguageConstants.FormIfLet
             || text = LanguageConstants.FormWhenLet
             || text = LanguageConstants.FormIfLetSequential

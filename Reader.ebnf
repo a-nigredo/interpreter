@@ -41,6 +41,9 @@ special_form = fn_lambda_form |
    when_form |
    cond_form |
    do_form |
+   and_form |
+   or_form |
+   not_form |
    if_let_form |
    when_let_form |
    if_let_star_form |
@@ -103,6 +106,15 @@ cond_clause = expression "=>" block ;
 (* Sequencing: do is Lisp progn-style sequencing; evaluate each form in order and return the last result. *)
 do_form = "do" [ block ] ;
 
+(* Logical forms use short-circuit semantics in the evaluator:
+   - and: returns the first falsey value, otherwise the last value (or true when empty)
+   - or: returns the first truthy value, otherwise the last value (or false when empty)
+   - not: unary logical negation under evaluator truthiness rules
+*)
+and_form = "and" { expression } ;
+or_form = "or" { expression } ;
+not_form = "not" expression ;
+
 (* Blocks. A multiline block is non-empty. Blank source lines are removed
    during lexing, so they do not appear in this token grammar. *)
 block = single_expression_block | multiline_block ;
@@ -140,4 +152,4 @@ boolean = "t" | "nil" ;
 line_comment = ";" { ? any char except CR and LF ? } ;
 block_comment = "#|" { block_comment | ? any char sequence not starting '#|' or '|#' ? } "|#" ;
 
-KEYWORD = "set" | "fn" | "let" | "let*" | "if" | "when" | "cond" | "do" | "if-let" | "when-let" | "if-let*" | "if-let-error" | "if-let-error*" | "if-error" | "if-error*" ;
+KEYWORD = "set" | "fn" | "let" | "let*" | "if" | "when" | "cond" | "do" | "and" | "or" | "not" | "if-let" | "when-let" | "if-let*" | "if-let-error" | "if-let-error*" | "if-error" | "if-error*" ;

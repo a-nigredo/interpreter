@@ -37,7 +37,9 @@ const DEFAULT_INDENT_WIDTH = 2;
 let pendingIndentInsertionAfterEnter = false;
 
 const LOCAL_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
-const LOCAL_KEYWORDS = new Set(["fn", "let", "let*", "set", "if", "when", "cond", "do", "if-let", "when-let", "if-let*", "if-let-error", "if-let-error*", "if-error", "if-error*"]);
+const LOCAL_KEYWORDS = new Set(["fn", "let", "let*", "set", "if", "when", "cond", "do", "and", "or", "not", "if-let", "when-let", "if-let*", "if-let-error", "if-let-error*", "if-error", "if-error*"]);
+const LOCAL_BLOCK_HEAD_KEYWORDS = ["fn", "let", "let*", "set", "if", "when", "cond", "do", "if-let", "when-let", "if-let*", "if-let-error", "if-let-error*", "if-error", "if-error*"];
+const LOCAL_BLOCK_HEAD_RE = new RegExp(`^(?:${LOCAL_BLOCK_HEAD_KEYWORDS.map((keyword) => keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`);
 const LOCAL_SYMBOL_RE = /^[+\-*/%<>=!&|^~]+$/;
 
 function clampIndentWidth(value) {
@@ -893,7 +895,7 @@ textarea.addEventListener("keydown", async (e) => {
         const lineStart = val.lastIndexOf("\n", start - 1) + 1;
         const currentIndent = (val.slice(lineStart, start).match(/^ */) || [""])[0];
         const lineText = val.slice(lineStart, start).trim();
-        const blockHead = /^(?:fn|let|let\*|set|if|when|cond|do|if-let|when-let|if-let\*|if-let-error|if-let-error\*|if-error|if-error\*)\b/.test(lineText);
+        const blockHead = LOCAL_BLOCK_HEAD_RE.test(lineText);
         const nextIndent = blockHead ? currentIndent + getActiveIndentUnit() : currentIndent;
         const insert = "\n" + nextIndent;
         textarea.value = val.slice(0, start) + insert + val.slice(end);

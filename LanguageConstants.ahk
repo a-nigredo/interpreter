@@ -40,7 +40,6 @@ class LanguageConstants {
 
     ; Core forms/operators shared across reader/evaluator/formatter.
     static FormOr := "or"
-    static FormDict := "dict"
     static FormIf := "if"
     static FormIfLet := "if-let"
     static FormIfLetSequential := "if-let*"
@@ -59,6 +58,7 @@ class LanguageConstants {
     static FormSet := "set"
     static FormAnd := "and"
     static FormNot := "not"
+    static OperatorDict := "dict"
     static OperatorGet := "get"
 
     ; Language markers used by reader and evaluator.

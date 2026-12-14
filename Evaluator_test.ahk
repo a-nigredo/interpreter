@@ -274,6 +274,17 @@ AssertEval("if evaluates else branch", Lines(
 
 AssertEval("if evaluates only the selected branch", "if t `"then`" missing-variable", "then")
 
+AssertEval("if condition supports and form in block syntax", Lines(
+    "let foo = ``bar``",
+    "  if and foo ``bar``",
+    "    ``baz``",
+    "    ``bar``"
+), "baz")
+
+AssertEval("and special form parses and short-circuits", "and t 1 `"ok`"", "ok")
+AssertEval("or special form parses and short-circuits", "or nil `"fallback`"", "fallback")
+AssertEval("not special form parses", "not nil", true)
+
 AssertEval("if indented branches selects then", Lines(
     "if t",
     "  ``bar``",
