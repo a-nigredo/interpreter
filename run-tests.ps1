@@ -44,9 +44,10 @@ if (-not (Test-Path -LiteralPath $AutoHotkeyPath -PathType Leaf)) {
 }
 
 $caseNames = @(
-    [regex]::Matches((Get-Content -LiteralPath $testScript -Raw), '(?m)^\s*Assert(?:ConstructorEval|Eval|Throws|ActionThrows)\("([^"]+)"') |
+    [regex]::Matches((Get-Content -LiteralPath $testScript -Raw), '(?m)^\s*Assert(?:ConstructorEval|Eval|Throws|ActionThrows|ReadDiagnostic|JsonEscape)\("([^"]+)"') |
         ForEach-Object { $_.Groups[1].Value }
 )
+$discoveredCaseCount = $caseNames.Count
 
 try {
     Write-Host "Running evaluator tests with $AutoHotkeyPath..."
@@ -74,6 +75,44 @@ try {
         if (Test-Path -LiteralPath $logPath) {
             $diagnostics += @(Get-Content -LiteralPath $logPath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
         }
+    }
+
+    # Check the actual editor response, not just the JSON escaping helper.
+    $badSource = '; original \ comment' + "`r`n" + 'set x = "bad'
+    $cliInput = Join-Path $tempRoot "interpreter-cli-$runId.input.txt"
+    try {
+        [System.IO.File]::WriteAllText($cliInput, $badSource, (New-Object System.Text.UTF8Encoding($false)))
+        foreach ($cliName in @('ReadCli', 'EvalCli', 'AnalyzeCli')) {
+            $caseName = "editor $cliName parse diagnostic JSON"
+            $caseNames += $caseName
+            $cliOutput = Join-Path $tempRoot "interpreter-cli-$runId-$cliName.json"
+            $cliStdout = Join-Path $tempRoot "interpreter-cli-$runId-$cliName.stdout.txt"
+            $cliStderr = Join-Path $tempRoot "interpreter-cli-$runId-$cliName.stderr.txt"
+            try {
+                $cliPath = Join-Path $PSScriptRoot "editor\$cliName.ahk"
+                $arguments = '/ErrorStdOut "' + $cliPath + '" "' + $cliInput + '" "' + $cliOutput + '"'
+                $cliProcess = Start-Process -FilePath $AutoHotkeyPath -ArgumentList $arguments `
+                    -Wait -PassThru -NoNewWindow -RedirectStandardOutput $cliStdout -RedirectStandardError $cliStderr
+                if ($cliProcess.ExitCode -ne 0) { throw "AutoHotkey exited with code $($cliProcess.ExitCode)" }
+                $payload = Get-Content -LiteralPath $cliOutput -Raw | ConvertFrom-Json -ErrorAction Stop
+                $location = if ($cliName -eq 'AnalyzeCli') { $payload.errors[0] } else { $payload }
+                if ($payload.ok -ne 0 -or $location.line -ne 2 -or $location.column -ne 9 -or
+                    $location.position -ne ($badSource.IndexOf('"') + 1)) {
+                    throw 'Incorrect status or error location in editor response'
+                }
+                if (-not $payload.message.Contains("Expression: $badSource") -or
+                    [regex]::Matches($payload.message, 'Expression:').Count -ne 1) {
+                    throw 'Editor response did not preserve the original source exactly once'
+                }
+                $caseResults[$caseName] = [PSCustomObject]@{ Status = 'PASS'; Details = '' }
+            } catch {
+                $caseResults[$caseName] = [PSCustomObject]@{ Status = 'FAIL'; Details = $_.Exception.Message }
+            } finally {
+                Remove-Item -LiteralPath $cliOutput, $cliStdout, $cliStderr -Force -ErrorAction SilentlyContinue
+            }
+        }
+    } finally {
+        Remove-Item -LiteralPath $cliInput -Force -ErrorAction SilentlyContinue
     }
 
     $rows = @()
@@ -105,7 +144,7 @@ try {
         $failed++
         $rows += [PSCustomObject]@{ Status = 'FAIL'; Case = 'AutoHotkey process'; Details = "Exited with code $testExitCode." }
     }
-    if ($caseNames.Count -eq 0) {
+    if ($discoveredCaseCount -eq 0) {
         $failed++
         $rows += [PSCustomObject]@{ Status = 'FAIL'; Case = 'Test case discovery'; Details = 'No AssertEval/AssertThrows cases found.' }
     }

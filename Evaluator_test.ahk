@@ -1,5 +1,6 @@
 ﻿#Requires AutoHotkey v2.0
 #Include Evaluator.ahk
+#Include editor/JsonEscape.ahk
 
 global gResultsPath := A_Args.Length >= 1 ? A_Args[1] : ""
 
@@ -154,6 +155,42 @@ AssertConstructorEval(caseName, initialBindings, source, expected, customOperato
     } catch as err {
         WriteResult("FAIL", caseName, "Unexpected error: " err.Message)
     }
+}
+
+AssertReadDiagnostic(caseName, source, expectedDetail, position, line, column, viaEvaluator := false) {
+    global gEvaluator
+    try {
+        if viaEvaluator
+            gEvaluator.Eval(source)
+        else
+            Reader.Read(source)
+        WriteResult("FAIL", caseName, "Expected a parse error")
+    } catch as err {
+        if (viaEvaluator && !(err is EvaluationError)) || (!viaEvaluator && !(err is ReadError))
+            WriteResult("FAIL", caseName, "Unexpected error type: " Type(err))
+        else if !err.HasOwnProp("position") || !err.HasOwnProp("sourceLine") || !err.HasOwnProp("sourceColumn")
+            WriteResult("FAIL", caseName, "Error has no source coordinates: " err.Message)
+        else if (err.position != position || err.sourceLine != line || err.sourceColumn != column)
+            WriteResult("FAIL", caseName, "Expected " line ":" column " at " position ", got " err.sourceLine ":" err.sourceColumn " at " err.position)
+        else if !err.HasOwnProp("sourceExpression") || !(err.sourceExpression == source)
+            WriteResult("FAIL", caseName, "Error did not preserve the original source")
+        else if !InStr(err.Message, expectedDetail)
+            WriteResult("FAIL", caseName, "Missing diagnostic detail: " err.Message)
+        else if (StrSplit(err.Message, "Expression:").Length != 2)
+            WriteResult("FAIL", caseName, "Expected one source expression in error: " err.Message)
+        else if (viaEvaluator && (!err.HasOwnProp("cause") || !(err.cause is ReadError)))
+            WriteResult("FAIL", caseName, "Evaluator did not preserve the reader error cause")
+        else
+            WriteResult("PASS", caseName, "")
+    }
+}
+
+AssertJsonEscape(caseName, text, expected) {
+    actual := JsonEscape(text)
+    if (actual == expected)
+        WriteResult("PASS", caseName, "")
+    else
+        WriteResult("FAIL", caseName, "Expected " DescribeValue(expected) ", got " DescribeValue(actual))
 }
 
 AssertEval("prefix symbol arithmetic", "+ 1 2 3", 6)
@@ -582,6 +619,10 @@ AssertEval("ends-with suffix longer than text", "ends-with? `"ab`" `"abcdef`"", 
 AssertEval("strip-suffix longer than text", "strip-suffix `"ab`" `"abcdef`"", "ab")
 AssertThrows("strip-prefix requires string text", "strip-prefix 123 `"1`"", "strip-prefix expects text to be a string")
 AssertThrows("strip-suffix requires string text", "strip-suffix 123 `"1`"", "strip-suffix expects text to be a string")
+AssertEval("strip-prefix is case-sensitive", "strip-prefix `"Prefix-value`" `"prefix-`"", "Prefix-value")
+AssertEval("strip-suffix is case-sensitive", "strip-suffix `"value-Suffix`" `"-suffix`"", "value-Suffix")
+AssertEval("strip-prefix empty prefix", "strip-prefix `"value`" `"`"", "value")
+AssertEval("strip-suffix empty suffix", "strip-suffix `"value`" `"`"", "value")
 
 ; Collection and path builtins
 AssertEval("array constructor", "array 1 2 3", [1, 2, 3])
@@ -633,6 +674,53 @@ AssertThrows("filter non-lambda callback", "filter nums 5", "expects predicate t
 AssertThrows("reduce non-lambda callback", "reduce nums 5 0", "expects reducer to be a func value", envForHigherOrder)
 AssertThrows("distinct non-array argument", "distinct 5", "expects array to be an array")
 
+; Placeholder parameters must not capture user names, including path roots.
+envPlaceholderNames := Map("__arg", 100, "__arg1", 100, "items", [1], "__arg2", Map("value", 10))
+AssertEval("shorthand placeholder avoids captured name", "map items (+ __arg $)", [101], envPlaceholderNames)
+AssertEval("explicit placeholder avoids captured name", "map items fn x => + __arg1 $", [101], envPlaceholderNames)
+AssertEval("shorthand placeholder avoids path root", "map items (+ __arg2.value $)", [11], envPlaceholderNames)
+AssertThrows("shorthand placeholder does not create missing variable", "map items (+ __arg $)", "Variable is not present: __arg", Map("items", [1]))
+AssertThrows("explicit placeholder does not create missing variable", "map items fn x => + __arg1 $", "Variable is not present: __arg1", Map("items", [1]))
+
+; Lookup fallbacks must not hide operator or lambda failures.
+AssertEval("or still falls back for missing path", "or missing.path 42", 42)
+AssertThrows("or propagates zero-argument operator error", "or ^sqrt 42", "sqrt expects 1 argument")
+AssertThrows("or propagates unknown operator error", "or ^missing-op 42", "call target must resolve to an operator name")
+AssertThrows("or propagates zero-argument lambda error", Lines(
+    "set broken = fn => / 1 0",
+    "or @broken 42"
+), "Division by zero")
+
+AssertThrows("map validates callback on empty array", "map empty fn a b c => a", "callback must accept 1 or 2 parameters", envForHigherOrder)
+AssertThrows("filter validates callback on empty array", "filter empty fn a b c => a", "callback must accept 1 or 2 parameters", envForHigherOrder)
+AssertThrows("reduce validates callback on singleton", "reduce items fn a => a", "callback must accept 2 or 3 parameters", Map("items", [1]))
+AssertThrows("reduce validates callback on empty with initial", "reduce empty (fn a => a) 42", "callback must accept 2 or 3 parameters", envForHigherOrder)
+AssertEval("reduce empty with valid callback and initial", "reduce empty (fn a b => a) 42", 42, envForHigherOrder)
+
+; Fast integer collection paths retain ordering and multiplicity; other types
+; continue to use the original equality and recursive-array behavior.
+envFastCollections := Map("left", [0, -2, 1, 1], "right", [1, 0, 1, -2],
+    "tooMany", [1, 1, 1], "mixed", [1, 1.0, ""], "strings", ["A", "a", "B"],
+    "nestedLeft", [[1, 2], [3]], "nestedRight", [[3], [1, 2]],
+    "nestedDifferent", [[2, 1], [3]])
+AssertEval("distinct integer order and duplicates", "distinct left", [0, -2, 1], envFastCollections)
+AssertEval("same-elements integer multiplicity", "same-elements? left right", true, envFastCollections)
+AssertEval("subset integer missing multiplicity", "subset? tooMany right", false, envFastCollections)
+AssertEval("distinct mixed numbers keeps value equality", "distinct mixed", [1, ""], envFastCollections)
+AssertEval("distinct strings keeps case-insensitive equality", "distinct strings", ["A", "B"], envFastCollections)
+AssertEval("same-elements compares nested arrays positionally", "same-elements? nestedLeft nestedRight", true, envFastCollections)
+AssertEval("same-elements rejects reordered nested values", "same-elements? nestedLeft nestedDifferent", false, envFastCollections)
+AssertEval("subset handles nested arrays", "subset? nestedLeft nestedRight", true, envFastCollections)
+
+AssertEval("let-star closure retains earlier binding", Lines(
+    "let* x = 1, saved = fn => x, x = 2",
+    "  array (@saved) x"
+), [1, 2])
+AssertEval("let-star nested closure retains intermediate binding", Lines(
+    "let* x = 1, first = fn => x, x = 2, second = fn => x, x = 3",
+    "  array (@first) (@second) x"
+), [1, 2, 3])
+
 ; Type predicates
 AssertEval("number predicate", "number? 3.5", true)
 AssertEval("integer predicate", "integer? 3", true)
@@ -677,6 +765,34 @@ readerTokens := Reader.Lex("1")
 readerInvalidState := {tokens: readerTokens, index: readerTokens.Length + 1, source: "1"}
 AssertActionThrows("reader current out-of-bounds is explicit", () => Reader._Current(readerInvalidState), "Parser token index out of bounds")
 AssertActionThrows("reader peek out-of-bounds is explicit", () => Reader._Peek(readerInvalidState, 0), "Parser token index out of bounds")
+
+; Parse errors include the actual token and accurate, original source locations.
+AssertReadDiagnostic("reader empty input diagnostic", "", "expected an expression", 1, 1, 1)
+AssertReadDiagnostic("evaluator empty input diagnostic", "", "expected an expression", 1, 1, 1, true)
+AssertReadDiagnostic("reader missing binding value at eof", "set x =", "Expected expression; found end of input", 8, 1, 8)
+AssertReadDiagnostic("evaluator missing binding value at eof", "set x =", "Expected expression; found end of input", 8, 1, 8, true)
+AssertReadDiagnostic("reader missing binding value at comma", "set x = , 1", "Expected expression; found ','", 9, 1, 9)
+AssertReadDiagnostic("reader unexpected closing parenthesis", ")", "Expected expression; found ')'", 1, 1, 1)
+AssertReadDiagnostic("reader missing closing parenthesis", "(+ 1 2", "Expected ')' to close parenthesized expression; found end of input", 7, 1, 7)
+AssertReadDiagnostic("reader wrong binding operator", "let x + 1", "Expected '=' in binding; found '+'", 7, 1, 7)
+AssertReadDiagnostic("reader missing binding operator", "let x 1", "Expected '=' in binding; found '1'", 7, 1, 7)
+AssertReadDiagnostic("reader empty grouped expression", "()", "Parenthesized expression cannot be empty", 2, 1, 2)
+AssertReadDiagnostic("reader reports invalid call target", "@bad.name", "Invalid lambda call target: 'bad.name'", 1, 1, 1)
+AssertReadDiagnostic("reader reports invalid path", "?user.", "Symbol path cannot end with '.': 'user.'", 1, 1, 1)
+invalidEscape := Chr(34) "bad" Chr(96) "q" Chr(34)
+AssertReadDiagnostic("reader reports invalid string escape", invalidEscape, "Invalid escape sequence in string literal: '``q'", 5, 1, 5)
+AssertReadDiagnostic("reader reports unterminated string", Chr(34) "bad", "Unterminated string literal; expected closing", 1, 1, 1)
+commentedInvalidSource := "; keep this comment`r`n[+ 1 2]"
+AssertReadDiagnostic("reader preserves original source on lexer error", commentedInvalidSource, "Legacy delimiter syntax is not supported: '['", InStr(commentedInvalidSource, "["), 2, 1)
+AssertReadDiagnostic("evaluator preserves original source on lexer error", commentedInvalidSource, "Legacy delimiter syntax is not supported: '['", InStr(commentedInvalidSource, "["), 2, 1, true)
+invalidIndent := "let x = 1`n  + x 2`n + x 3"
+AssertReadDiagnostic("reader reports valid indentation levels", invalidIndent, "found 1 spaces, expected one of: 0, 2", InStr(invalidIndent, " + x 3"), 3, 1)
+
+AssertJsonEscape("json escapes quote", 'a"b', "a" Chr(92) '"b')
+AssertJsonEscape("json escapes backslash", "a" Chr(92) "b", "a" Chr(92) Chr(92) "b")
+AssertJsonEscape("json escapes line breaks and tabs", "a`n`r`tb", "a" Chr(92) "u000A" Chr(92) "u000D" Chr(92) "u0009b")
+AssertJsonEscape("json escapes other control characters", "a" Chr(1) Chr(31) "b", "a" Chr(92) "u0001" Chr(92) "u001Fb")
+AssertJsonEscape("json preserves unicode", "café ☕", "café ☕")
 
 
 

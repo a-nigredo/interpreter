@@ -1,16 +1,6 @@
 ﻿#Requires AutoHotkey v2.0
 #Include ../Evaluator.ahk
-
-JsonEscape(text) {
-    text := StrReplace(text, "\\", "\\\\")
-    text := StrReplace(text, '"', '\\"')
-    text := StrReplace(text, "`b", "\\b")
-    text := StrReplace(text, "`f", "\\f")
-    text := StrReplace(text, "`n", "\\n")
-    text := StrReplace(text, "`r", "\\r")
-    text := StrReplace(text, "`t", "\\t")
-    return text
-}
+#Include JsonEscape.ahk
 
 ToJson(value) {
     if (value is String)

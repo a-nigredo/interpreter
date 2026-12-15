@@ -265,17 +265,34 @@ class Evaluator {
             return replacedItems
         }
 
-        _ArrayContainsValue(items, candidate) {
-            for item in items {
-                if (item = candidate)
-                    return true
+        ; Generated placeholder parameters must not shadow any name used in
+        ; the surrounding expression, including paths and call markers.
+        _CollectExpressionNames(expression, names) {
+            if (expression is SExpression) {
+                for item in expression.items
+                    _CollectExpressionNames(item, names)
+                return
             }
-            return false
+            if _IsSymbol(expression)
+                name := expression.symbol
+            else if (expression is String)
+                name := expression
+            else
+                return
+            if (SubStr(name, 1, 1) = LanguageConstants.MarkerLambdaCall
+                || SubStr(name, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall
+                || SubStr(name, 1, 1) = LanguageConstants.MarkerOptionalLookup)
+                name := SubStr(name, 2)
+            if (name = "")
+                return
+            name := StrSplit(name, LanguageConstants.PathSeparator)[1]
+            if (name != "")
+                names[name] := true
         }
 
         ; In explicit fn bodies, placeholders become additional lambda parameters
         ; so forms like `fn x => * x $` evaluate as a two-argument function.
-        _RewriteFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex) {
+        _RewriteFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex, reservedNames) {
             if !(expression is SExpression)
                 return {expression: expression, nextPlaceholderIndex: nextPlaceholderIndex}
             if (expression.items.Length = 0)
@@ -285,17 +302,17 @@ class Evaluator {
             if (specialForm = Evaluator._FormFunc || specialForm = Evaluator._FormDefine)
                 return {expression: expression, nextPlaceholderIndex: nextPlaceholderIndex}
             if (specialForm = Evaluator._FormLet || specialForm = Evaluator._FormLetSequential)
-                return _RewriteLetFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex)
+                return _RewriteLetFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex, reservedNames)
             if (specialForm = Evaluator._FormIfLet
                 || specialForm = Evaluator._FormIfLetError
                 || specialForm = Evaluator._FormWhenLet)
-                return _RewriteSingleBindingFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex)
+                return _RewriteSingleBindingFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex, reservedNames)
             if (specialForm = Evaluator._FormSet)
                 return {expression: expression, nextPlaceholderIndex: nextPlaceholderIndex}
 
             rewrittenItems := []
             for item in expression.items {
-                nested := _RewriteFunctionBodyPlaceholders(item, parameters, nextPlaceholderIndex)
+                nested := _RewriteFunctionBodyPlaceholders(item, parameters, nextPlaceholderIndex, reservedNames)
                 rewrittenItems.Push(nested.expression)
                 nextPlaceholderIndex := nested.nextPlaceholderIndex
             }
@@ -309,11 +326,12 @@ class Evaluator {
                 throw EvaluationError("Shorthand function expects exactly one placeholder: " LanguageConstants.MarkerPlaceholder)
 
             parameterName := "__arg" nextPlaceholderIndex
-            while _ArrayContainsValue(parameters, parameterName) {
+            while reservedNames.Has(parameterName) {
                 nextPlaceholderIndex += 1
                 parameterName := "__arg" nextPlaceholderIndex
             }
             parameters.Push(parameterName)
+            reservedNames[parameterName] := true
             nextPlaceholderIndex += 1
             return {
                 expression: SExpression(_ReplaceDirectPlaceholders(rewrittenItems, parameterName)),
@@ -323,7 +341,7 @@ class Evaluator {
 
         ; Let binding initializers keep their own placeholder behavior so
         ; shorthand lambdas there do not alter the outer explicit fn arity.
-        _RewriteLetFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex) {
+        _RewriteLetFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex, reservedNames) {
             rewrittenItems := [expression.items[1]]
 
             if (expression.items.Length >= 2)
@@ -331,7 +349,7 @@ class Evaluator {
 
             index := 3
             while (index <= expression.items.Length) {
-                nested := _RewriteFunctionBodyPlaceholders(expression.items[index], parameters, nextPlaceholderIndex)
+                nested := _RewriteFunctionBodyPlaceholders(expression.items[index], parameters, nextPlaceholderIndex, reservedNames)
                 rewrittenItems.Push(nested.expression)
                 nextPlaceholderIndex := nested.nextPlaceholderIndex
                 index += 1
@@ -343,7 +361,7 @@ class Evaluator {
         ; if-let/if-let-error/when-let have one binding pair at items[2].
         ; Keep the binding initializer as-is so its placeholder lambda behavior
         ; remains local, but still rewrite outer fn placeholders in the body.
-        _RewriteSingleBindingFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex) {
+        _RewriteSingleBindingFunctionBodyPlaceholders(expression, parameters, nextPlaceholderIndex, reservedNames) {
             rewrittenItems := [expression.items[1]]
 
             if (expression.items.Length >= 2)
@@ -351,7 +369,7 @@ class Evaluator {
 
             index := 3
             while (index <= expression.items.Length) {
-                nested := _RewriteFunctionBodyPlaceholders(expression.items[index], parameters, nextPlaceholderIndex)
+                nested := _RewriteFunctionBodyPlaceholders(expression.items[index], parameters, nextPlaceholderIndex, reservedNames)
                 rewrittenItems.Push(nested.expression)
                 nextPlaceholderIndex := nested.nextPlaceholderIndex
                 index += 1
@@ -487,7 +505,7 @@ class Evaluator {
                 return Reader.Read(source)
             } catch ReadError as err {
                 if (err.HasOwnProp("position") && err.HasOwnProp("sourceExpression"))
-                    throw EvaluationError(err.Message, source, err,
+                    throw EvaluationError(err.detail, source, err,
                         {position: err.position, source: err.sourceExpression})
                 throw EvaluationError(err.Message, source, err)
             }
@@ -593,7 +611,16 @@ class Evaluator {
                     throw EvaluationError("Placeholder cannot be used in operator position")
                 if (placeholderCount != 1)
                     throw EvaluationError("Shorthand function expects exactly one placeholder: " LanguageConstants.MarkerPlaceholder)
+                reservedNames := Map()
+                reservedNames.CaseSense := "Off"
+                for item in items
+                    _CollectExpressionNames(item, reservedNames)
                 parameter := "__arg"
+                suffix := 1
+                while reservedNames.Has(parameter) {
+                    parameter := "__arg" suffix
+                    suffix += 1
+                }
                 rewritten := SExpression(_ReplaceDirectPlaceholders(items, parameter))
                 return LambdaFunction([parameter], [rewritten], _CopyEnvironment(env))
             }
@@ -756,10 +783,11 @@ class Evaluator {
                 for index, item in items {
                     if (index = 1)
                         continue
-                    if _IsSymbol(item) {
+                    if _IsSymbol(item) && _GetMarkerText(item, LanguageConstants.MarkerLambdaCall) = ""
+                        && _GetMarkerText(item, LanguageConstants.MarkerZeroArgOperatorCall) = "" {
                         try {
                             value := _EvaluateAtom(item, env)
-                        } catch {
+                        } catch EvaluationError {
                             if (index = items.Length)
                                 throw
                             continue
@@ -906,7 +934,10 @@ class Evaluator {
                     throw EvaluationError(op " expects alternating names and values")
                 name := _GetBindingName(nameExpr, op)
                 value := _Evaluate(bindingItems[index + 1], scope)
-                scope := _CopyEnvironment(scope)
+                ; Initializers run in the preceding scope. Closures already
+                ; capture snapshots, so subsequent bindings can reuse the copy.
+                if (index = 1)
+                    scope := _CopyEnvironment(scope)
                 _AddEnvironmentValue(scope, name, value)
                 index += 2
             }
@@ -933,9 +964,12 @@ class Evaluator {
             }
             body := []
             nextPlaceholderIndex := 1
+            reservedNames := Map()
+            reservedNames.CaseSense := "Off"
+            _CollectExpressionNames(SExpression(items), reservedNames)
             index := 3
             while (index <= items.Length) {
-                rewritten := _RewriteFunctionBodyPlaceholders(items[index], parameters, nextPlaceholderIndex)
+                rewritten := _RewriteFunctionBodyPlaceholders(items[index], parameters, nextPlaceholderIndex, reservedNames)
                 body.Push(rewritten.expression)
                 nextPlaceholderIndex := rewritten.nextPlaceholderIndex
                 index += 1
@@ -1544,7 +1578,7 @@ class Evaluator {
             text := _RequireString(args[1], Evaluator._OperatorStripPrefix, "text")
             prefix := _RequireString(args[2], Evaluator._OperatorStripPrefix, "prefix")
             prefixLen := StrLen(prefix)
-            return (SubStr(text, 1, prefixLen) = prefix) ? SubStr(text, prefixLen + 1) : text
+            return (SubStr(text, 1, prefixLen) == prefix) ? SubStr(text, prefixLen + 1) : text
         }
 
         _BuiltinStripSuffix(args) {
@@ -1552,7 +1586,7 @@ class Evaluator {
             text := _RequireString(args[1], Evaluator._OperatorStripSuffix, "text")
             suffix := _RequireString(args[2], Evaluator._OperatorStripSuffix, "suffix")
             suffixLen := StrLen(suffix)
-            return (suffix != "" && SubStr(text, -suffixLen) = suffix) ? SubStr(text, 1, StrLen(text) - suffixLen) : text
+            return (suffix != "" && SubStr(text, -suffixLen) == suffix) ? SubStr(text, 1, StrLen(text) - suffixLen) : text
         }
 
         _BuiltinContains(args) {
@@ -1588,6 +1622,7 @@ class Evaluator {
             _RequireCount(args, 2, Evaluator._OperatorMap)
             source := _RequireArray(args[1], Evaluator._OperatorMap, "array")
             mapper := _RequireLambda(args[2], Evaluator._OperatorMap, "mapper")
+            _RequireCallbackArity(mapper, 1, 2, Evaluator._OperatorMap)
             result := []
             for index, item in source
                 result.Push(_InvokeUnaryOrIndexedLambda(mapper, item, index, Evaluator._OperatorMap))
@@ -1598,6 +1633,7 @@ class Evaluator {
             _RequireCount(args, 2, Evaluator._OperatorFilter)
             source := _RequireArray(args[1], Evaluator._OperatorFilter, "array")
             predicate := _RequireLambda(args[2], Evaluator._OperatorFilter, "predicate")
+            _RequireCallbackArity(predicate, 1, 2, Evaluator._OperatorFilter)
             result := []
             for index, item in source {
                 if _Truthy(_InvokeUnaryOrIndexedLambda(predicate, item, index, Evaluator._OperatorFilter))
@@ -1611,6 +1647,7 @@ class Evaluator {
                 throw EvaluationError(Evaluator._OperatorReduce " expects 2 or 3 arguments")
             source := _RequireArray(args[1], Evaluator._OperatorReduce, "array")
             reducer := _RequireLambda(args[2], Evaluator._OperatorReduce, "reducer")
+            _RequireCallbackArity(reducer, 2, 3, Evaluator._OperatorReduce)
             useInitial := args.Length = 3
             if (source.Length = 0 && !useInitial)
                 throw EvaluationError(Evaluator._OperatorReduce " expects a non-empty array when initial value is omitted")
@@ -1635,6 +1672,16 @@ class Evaluator {
             _RequireCount(args, 1, Evaluator._OperatorDistinct)
             source := _RequireArray(args[1], Evaluator._OperatorDistinct, "array")
             result := []
+            if _AllIntegers(source) {
+                seen := Map()
+                for item in source {
+                    if !seen.Has(item) {
+                        seen[item] := true
+                        result.Push(item)
+                    }
+                }
+                return result
+            }
             for item in source {
                 duplicate := false
                 for existing in result {
@@ -1749,6 +1796,8 @@ class Evaluator {
         _ArraysHaveSameElements(left, right) {
             if (left.Length != right.Length)
                 return false
+            if _AllIntegers(left) && _AllIntegers(right)
+                return _IntegerArrayIsSubset(left, right)
             usedRightIndexes := Map()
             for leftItem in left {
                 foundMatch := false
@@ -1779,6 +1828,8 @@ class Evaluator {
         _ArrayIsSubset(left, right) {
             if (left.Length > right.Length)
                 return false
+            if _AllIntegers(left) && _AllIntegers(right)
+                return _IntegerArrayIsSubset(left, right)
             usedRightIndexes := Map()
             for leftItem in left {
                 foundMatch := false
@@ -1797,6 +1848,27 @@ class Evaluator {
             return true
         }
 
+        ; Integer Map keys have the same equality semantics as _ValuesEqual.
+        ; Other values retain the general comparison path, including arrays.
+        _AllIntegers(items) {
+            for item in items
+                if !(item is Integer)
+                    return false
+            return true
+        }
+
+        _IntegerArrayIsSubset(left, right) {
+            counts := Map()
+            for item in right
+                counts[item] := counts.Has(item) ? counts[item] + 1 : 1
+            for item in left {
+                if !counts.Has(item) || counts[item] = 0
+                    return false
+                counts[item] -= 1
+            }
+            return true
+        }
+
         _RequireArray(value, op, argumentName) {
             if !(value is Array)
                 throw EvaluationError(op " expects " argumentName " to be an array")
@@ -1807,6 +1879,12 @@ class Evaluator {
             if !(value is LambdaFunction)
                 throw EvaluationError(op " expects " argumentName " to be a func value")
             return value
+        }
+
+        _RequireCallbackArity(function, minimum, maximum, op) {
+            arity := function.parameters.Length
+            if (arity != minimum && arity != maximum)
+                throw EvaluationError(op " callback must accept " minimum " or " maximum " parameters")
         }
 
         _InvokeUnaryOrIndexedLambda(function, value, index, op) {

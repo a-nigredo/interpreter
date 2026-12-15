@@ -56,6 +56,7 @@ evaluator.Eval("if > count 2 `"yes`" `"no`"", env) ; "yes"
 - `Reader.ahk` provides a reusable AutoHotkey v2 tokenizer and reader for the same indentation-based grammar.
 - `Reader.Lex(source)` returns lexer tokens.
 - `Reader.Read(source)` returns read values (`SExpression`, scalars, and symbol lookup objects).
+- Invalid source throws `ReadError`. Its `detail` describes the problem, often including the unexpected token; `position`, `sourceLine`, and `sourceColumn` are 1-based, and `sourceExpression` preserves the original input, including comments. An `EvaluationError` caused by parsing retains the `ReadError` in its `cause` property.
 
 ```autohotkey
 #Include Reader.ahk
@@ -123,8 +124,8 @@ value := Reader.Read("if > count 1 `"ok`" `"no`"")
 | `first value` | Returns the first array element, or the first character for a non-empty string. |
 | `last value` | Returns the last array element, or the last character for a non-empty string. |
 | `match? text regex` | Returns true when the regular expression matches the text (`RegExMatch`). |
-| `strip-prefix text prefix` | Removes a matching prefix; otherwise returns the original string. |
-| `strip-suffix text suffix` | Removes a matching suffix; otherwise returns the original string. |
+| `strip-prefix text prefix` | Removes a case-sensitive matching prefix; otherwise returns the original string. |
+| `strip-suffix text suffix` | Removes a case-sensitive matching suffix; otherwise returns the original string. |
 | `length value` | String length, array length, or map entry count. |
 | `substr text start [length]` | Returns a substring using AutoHotkey's 1-based `SubStr` indexing; negative positions count from the end. |
 | `upper text` | Converts a string to uppercase. |

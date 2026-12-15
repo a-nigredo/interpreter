@@ -7,7 +7,8 @@
 
 class ReadError extends Error {
     __New(message, source := "", position := 0) {
-        if (source != "" && position > 0) {
+        this.detail := message
+        if (position > 0) {
             coordinates := ReadError._GetCoordinates(source, position)
             this.position := position
             this.sourceLine := coordinates.line
@@ -62,7 +63,7 @@ class Reader {
 
         Reader._SkipNewlines(state)
         if Reader._At(state, LanguageConstants.TokenKindEof)
-            throw ReadError("Unexpected end of input", source, StrLen(source) + 1)
+            throw ReadError("Unexpected end of input; expected an expression", source, StrLen(source) + 1)
 
         items := []
         startToken := state.tokens[state.index]
@@ -94,7 +95,7 @@ class Reader {
     }
 
     static Lex(source) {
-        source := Reader._MaskComments(source)
+        maskedSource := Reader._MaskComments(source)
         tokens := []
         indentStack := [0]
 
@@ -104,17 +105,17 @@ class Reader {
             lineStart := index
             lineEnd := index
             while (lineEnd <= length) {
-                ch := SubStr(source, lineEnd, 1)
+                ch := SubStr(maskedSource, lineEnd, 1)
                 if (ch = "`r" || ch = "`n")
                     break
                 lineEnd += 1
             }
 
-            lineText := SubStr(source, lineStart, lineEnd - lineStart)
+            lineText := SubStr(maskedSource, lineStart, lineEnd - lineStart)
             newlineLength := 0
             if (lineEnd <= length) {
-                ch := SubStr(source, lineEnd, 1)
-                if (ch = "`r" && SubStr(source, lineEnd + 1, 1) = "`n")
+                ch := SubStr(maskedSource, lineEnd, 1)
+                if (ch = "`r" && SubStr(maskedSource, lineEnd + 1, 1) = "`n")
                     newlineLength := 2
                 else
                     newlineLength := 1
@@ -275,7 +276,7 @@ class Reader {
                 continue
             }
             if InStr("[]{}", ch)
-                throw ReadError("Legacy delimiter syntax is not supported", source, tokenStart)
+                throw ReadError("Legacy delimiter syntax is not supported: '" ch "'", source, tokenStart)
 
             if (ch = LanguageConstants.TokenValueComma) {
                 Reader._PushToken(tokens, LanguageConstants.TokenKindComma, LanguageConstants.TokenValueComma, tokenStart)
@@ -313,7 +314,7 @@ class Reader {
                     if InStr("()", current)
                         break
                     if InStr("[]{}", current)
-                        throw ReadError("Legacy delimiter syntax is not supported", source, lineStart + j - 1)
+                        throw ReadError("Legacy delimiter syntax is not supported: '" current "'", source, lineStart + j - 1)
                     if (SubStr(lineText, j, 3) = LanguageConstants.TokenValueEllipsis)
                         break
                     j += 1
@@ -347,14 +348,14 @@ class Reader {
                 if InStr("()", current)
                     break
                 if InStr("[]{}", current)
-                    throw ReadError("Legacy delimiter syntax is not supported", source, lineStart + j - 1)
+                    throw ReadError("Legacy delimiter syntax is not supported: '" current "'", source, lineStart + j - 1)
                 if (SubStr(lineText, j, 3) = LanguageConstants.TokenValueEllipsis)
                     break
                 j += 1
             }
             text := SubStr(lineText, i, j - i)
             if (text = "")
-                throw ReadError("Unexpected character", source, tokenStart)
+                throw ReadError("Unexpected character: '" ch "'", source, tokenStart)
             Reader._PushWordToken(tokens, text, source, tokenStart)
             i := j
         }
@@ -388,7 +389,7 @@ class Reader {
                 else if (next = "``")
                     value .= "``"
                 else
-                    throw ReadError("Invalid escape sequence in string literal", source, lineStart + i - 1)
+                    throw ReadError("Invalid escape sequence in string literal: '``" next "'", source, lineStart + i - 1)
                 i += 2
                 continue
             }
@@ -396,7 +397,7 @@ class Reader {
             i += 1
         }
         if !closed
-            throw ReadError("Unterminated string literal", source, tokenStart)
+            throw ReadError("Unterminated string literal; expected closing '" quote "'", source, tokenStart)
         return {value: value, nextPos: i}
     }
 
@@ -411,7 +412,7 @@ class Reader {
         if (SubStr(text, 1, 1) = LanguageConstants.MarkerLambdaCall && StrLen(text) > 1) {
             target := SubStr(text, 2)
             if (!RegExMatch(target, "^[A-Za-z_][A-Za-z0-9_?'-]*$") && !RegExMatch(target, Reader.SymbolPattern))
-                throw ReadError("Invalid lambda call target", source, start)
+                throw ReadError("Invalid lambda call target: '" target "'", source, start)
             if Reader._IsKeyword(target)
                 throw ReadError("Lambda call target cannot be a keyword", source, start)
             Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, text, start, text)
@@ -421,7 +422,7 @@ class Reader {
         if (SubStr(text, 1, 1) = LanguageConstants.MarkerZeroArgOperatorCall && StrLen(text) > 1) {
             target := SubStr(text, 2)
             if (!RegExMatch(target, "^[A-Za-z_][A-Za-z0-9_?'-]*$") && !RegExMatch(target, Reader.SymbolPattern))
-                throw ReadError("Invalid zero-argument operator call target", source, start)
+                throw ReadError("Invalid zero-argument operator call target: '" target "'", source, start)
             if Reader._IsKeyword(target)
                 throw ReadError("Zero-argument operator call target cannot be a keyword", source, start)
             Reader._PushToken(tokens, LanguageConstants.TokenKindIdentifier, text, start, text)
@@ -479,7 +480,7 @@ class Reader {
 
     static _ValidateSymbolPath(path, source, start, allowLeadingDot) {
         if (path != "" && SubStr(path, StrLen(path), 1) = LanguageConstants.PathSeparator)
-            throw ReadError("Symbol path cannot end with '" LanguageConstants.PathSeparator "'", source, start)
+            throw ReadError("Symbol path cannot end with '" LanguageConstants.PathSeparator "': '" path "'", source, start)
 
         parts := StrSplit(path, LanguageConstants.PathSeparator)
         for index, part in parts {
@@ -487,7 +488,7 @@ class Reader {
                 continue
             if (allowLeadingDot && index = 1 && parts.Length > 1)
                 continue
-            throw ReadError("Invalid symbol path", source, start)
+            throw ReadError("Invalid symbol path: '" path "'", source, start)
         }
     }
 
@@ -518,13 +519,16 @@ class Reader {
             return
         }
 
+        expectedLevels := ""
+        for level in indentStack
+            expectedLevels .= (expectedLevels = "" ? "" : ", ") level
         while (indentStack[indentStack.Length] > leading) {
             indentStack.RemoveAt(indentStack.Length)
             Reader._PushToken(tokens, LanguageConstants.TokenKindDedent, LanguageConstants.TokenValueDedent, position)
         }
 
         if (indentStack[indentStack.Length] != leading)
-            throw ReadError("Indentation does not match an existing block", source, position)
+            throw ReadError("Indentation does not match an existing block; found " leading " spaces, expected one of: " expectedLevels, source, position)
     }
 
     static _ParseTopItem(state) {
@@ -635,6 +639,10 @@ class Reader {
 
     static _ParseAtomToken(state) {
         token := Reader._Current(state)
+        if (token.kind != LanguageConstants.TokenKindString && token.kind != LanguageConstants.TokenKindNumber
+            && token.kind != LanguageConstants.TokenKindBoolean && token.kind != LanguageConstants.TokenKindSymbol
+            && token.kind != LanguageConstants.TokenKindIdentifier)
+            Reader._ThrowExpected(state, "Expected expression")
         state.index += 1
 
         if (token.kind = LanguageConstants.TokenKindString)
@@ -648,7 +656,6 @@ class Reader {
         if (token.kind = LanguageConstants.TokenKindIdentifier)
             return Reader._MakeSymbol(token.value, token.start, state.source)
 
-        Reader._ThrowExpected(state, "Expected expression")
     }
 
     static _ParseFnDeclaration(state) {
@@ -799,7 +806,7 @@ class Reader {
         name := Reader._ConsumeKind(state, LanguageConstants.TokenKindIdentifier, "Expected binding name")
         assign := Reader._ConsumeKind(state, LanguageConstants.TokenKindSymbol, "Expected '=' in binding")
         if (assign.value != "=")
-            throw ReadError("Expected '=' in binding", state.source, assign.start)
+            throw ReadError("Expected '=' in binding; found " Reader._DescribeToken(assign), state.source, assign.start)
 
         value := Reader._ParseExpression(state, true, Map(LanguageConstants.TokenKindComma, true, LanguageConstants.TokenKindNewline, true, LanguageConstants.TokenKindDedent, true))
         return {name: name.value, value: value}
@@ -1143,7 +1150,7 @@ class Reader {
     static _ConsumeKind(state, kind, message) {
         token := Reader._Current(state)
         if (token.kind != kind)
-            throw ReadError(message, state.source, token.start)
+            throw ReadError(message "; found " Reader._DescribeToken(token), state.source, token.start)
         state.index += 1
         return token
     }
@@ -1151,7 +1158,7 @@ class Reader {
     static _ConsumeKeyword(state, value) {
         token := Reader._Current(state)
         if (token.kind != LanguageConstants.TokenKindKeyword || token.value != value)
-            throw ReadError("Expected keyword " value, state.source, token.start)
+            throw ReadError("Expected keyword " value "; found " Reader._DescribeToken(token), state.source, token.start)
         state.index += 1
         return token
     }
@@ -1175,7 +1182,24 @@ class Reader {
 
     static _ThrowExpected(state, message) {
         token := Reader._Current(state)
-        throw ReadError(message, state.source, token.start)
+        throw ReadError(message "; found " Reader._DescribeToken(token), state.source, token.start)
+    }
+
+    static _DescribeToken(token) {
+        if (token.kind = LanguageConstants.TokenKindEof)
+            return "end of input"
+        if (token.kind = LanguageConstants.TokenKindNewline)
+            return "end of line"
+        if (token.kind = LanguageConstants.TokenKindIndent)
+            return "an indented block"
+        if (token.kind = LanguageConstants.TokenKindDedent)
+            return "end of block"
+        if (token.kind = LanguageConstants.TokenKindString)
+            return "a string literal"
+        value := token.HasOwnProp("raw") ? token.raw : token.value
+        if (StrLen(value) > 40)
+            value := SubStr(value, 1, 37) "..."
+        return "'" value "'"
     }
 }
 
