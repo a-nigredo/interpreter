@@ -45,6 +45,12 @@
     <button id="collapse" type="button">Collapse all</button>
   </div>
   <div id="tree" class="canvas" aria-label="Evaluator flowchart as a tree"></div>
+  <h2>Let binding example</h2>
+  <p>With <code>count = 3</code> in the outer environment:</p>
+  <pre><code>let x = + count 1, y = count
+    + x y</code></pre>
+  <p>Both initializers use the outer environment. The body uses a local scope.</p>
+  <div id="let-tree" class="canvas" aria-label="Let binding evaluation tree"></div>
   <noscript>JavaScript is required to display the tree.</noscript>
 </main>
 <script>
@@ -100,60 +106,84 @@
     V: [["T"]]
   };
 
-  const rendered = new Set();
-  function makeList(outgoing) {
-    const list = document.createElement("ul");
-    for (const [id, branch] of outgoing) {
-      const node = nodes[id];
-      const item = document.createElement("li");
-      const seen = rendered.has(id);
-      const children = edges[id] || [];
-      const content = document.createElement(seen ? "a" : children.length ? "summary" : "div");
-      if (seen) {
-        content.className = "reference";
-        content.href = `#node-${id}`;
-      } else {
-        rendered.add(id);
-        content.id = `node-${id}`;
-        if (!children.length) content.classList.add("leaf");
-        if (node.decision) content.classList.add("decision");
-      }
-      if (branch) {
-        const label = document.createElement("span");
-        label.className = "branch";
-        label.textContent = `${branch}: `;
-        content.append(label);
-      }
-      content.append(document.createTextNode(node.text));
-      if (seen) content.append(document.createTextNode(" ↗"));
-      if (!seen && children.length) {
-        const details = document.createElement("details");
-        details.open = true;
-        details.append(content, makeList(children));
-        item.append(details);
-      } else {
-        item.append(content);
-      }
-      list.append(item);
-    }
-    return list;
-  }
+  const letNodes = {
+    A: { text: "Eval(source, env), where count = 3" },
+    B: { text: "Read the source into a let expression" },
+    C: { text: 'Recognize "let" as a special form' },
+    D: { text: "Validate the first binding name, x" },
+    E: { text: "Evaluate x initializer in the outer environment" },
+    F: { text: "Resolve count → 3; apply + to 3 and 1 → 4" },
+    G: { text: "Validate y; evaluate its initializer in the outer environment" },
+    H: { text: "Resolve count → 3" },
+    I: { text: "Copy the outer environment into a local scope" },
+    J: { text: "Bind x = 4 and y = 3 in the local scope" },
+    K: { text: "Evaluate the body + x y in the local scope" },
+    L: { text: "Resolve x → 4 and y → 3; apply + → 7" },
+    M: { text: "Return 7; outer environment remains unchanged" }
+  };
+  const letEdges = {
+    A: [["B"]], B: [["C"]], C: [["D"]], D: [["E"]],
+    E: [["F"]], F: [["G"]], G: [["H"]], H: [["I"]],
+    I: [["J"]], J: [["K"]], K: [["L"]], L: [["M"]]
+  };
 
-  const tree = document.getElementById("tree");
-  tree.append(makeList([["A"]]));
-  tree.addEventListener("click", event => {
-    const link = event.target.closest("a.reference");
-    if (!link) return;
-    const target = document.getElementById(link.getAttribute("href").slice(1));
-    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
-      if (parent.tagName === "DETAILS") parent.open = true;
+  function renderTree(tree, nodes, edges, prefix) {
+    const rendered = new Set();
+    function makeList(outgoing) {
+      const list = document.createElement("ul");
+      for (const [id, branch] of outgoing) {
+        const node = nodes[id];
+        const item = document.createElement("li");
+        const seen = rendered.has(id);
+        const children = edges[id] || [];
+        const content = document.createElement(seen ? "a" : children.length ? "summary" : "div");
+        if (seen) {
+          content.className = "reference";
+          content.href = `#${prefix}-${id}`;
+        } else {
+          rendered.add(id);
+          content.id = `${prefix}-${id}`;
+          if (!children.length) content.classList.add("leaf");
+          if (node.decision) content.classList.add("decision");
+        }
+        if (branch) {
+          const label = document.createElement("span");
+          label.className = "branch";
+          label.textContent = `${branch}: `;
+          content.append(label);
+        }
+        content.append(document.createTextNode(node.text));
+        if (seen) content.append(document.createTextNode(" ↗"));
+        if (!seen && children.length) {
+          const details = document.createElement("details");
+          details.open = true;
+          details.append(content, makeList(children));
+          item.append(details);
+        } else {
+          item.append(content);
+        }
+        list.append(item);
+      }
+      return list;
     }
-  });
+
+    tree.append(makeList([["A"]]));
+    tree.addEventListener("click", event => {
+      const link = event.target.closest("a.reference");
+      if (!link) return;
+      const target = document.getElementById(link.getAttribute("href").slice(1));
+      for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+        if (parent.tagName === "DETAILS") parent.open = true;
+      }
+    });
+  }
+  renderTree(document.getElementById("tree"), nodes, edges, "node");
+  renderTree(document.getElementById("let-tree"), letNodes, letEdges, "let-node");
   document.getElementById("expand").addEventListener("click", () => {
-    tree.querySelectorAll("details").forEach(node => { node.open = true; });
+    document.querySelectorAll(".canvas details").forEach(node => { node.open = true; });
   });
   document.getElementById("collapse").addEventListener("click", () => {
-    tree.querySelectorAll("details").forEach(node => { node.open = false; });
+    document.querySelectorAll(".canvas details").forEach(node => { node.open = false; });
   });
 })();
 </script>
