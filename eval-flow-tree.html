@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evaluator flowchart tree</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #222; background: white; }
+    body { margin: 0; }
+    main { max-width: 900px; margin: auto; padding: 24px; }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    p { color: #555; line-height: 1.5; }
+    pre { padding: 12px; background: #f5f5f5; overflow-x: auto; }
+    .note { font-size: .9rem; }
+    .toolbar { display: flex; gap: 12px; margin: 16px 0; }
+    button { font: inherit; padding: 4px 8px; border: 1px solid #aaa; border-radius: 3px; background: white; cursor: pointer; }
+    button:hover { background: #f5f5f5; }
+    button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+    .canvas { overflow-x: auto; padding: 4px; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    ul ul { margin-left: 9px; padding-left: 18px; border-left: 1px solid #ccc; }
+    li { position: relative; margin: 8px 0; }
+    ul ul > li::before { content: ""; position: absolute; top: 11px; left: -18px; width: 14px; border-top: 1px solid #ccc; }
+    summary, .leaf, .reference { width: max-content; max-width: 600px; padding: 2px 0; }
+    summary { cursor: pointer; }
+    .leaf, .reference { display: block; margin-left: 16px; }
+    .decision { font-weight: 600; }
+    .reference { color: #2563eb; }
+    .branch { color: #666; font-size: .85rem; margin-right: 8px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Evaluator flowchart tree</h1>
+  <p>Example expression, with <code>count = 3</code> in the environment:</p>
+  <pre><code>if &gt; count 2
+    "yes"
+    "no"</code></pre>
+  <p>Expand nodes to follow the flow. Links lead to shared steps.</p>
+  <p class="note">This reproduces the supplied flowchart, including its
+    <strong>Return "yes"</strong> label. In the actual evaluator, a false
+    condition returns the false branch's value instead.</p>
+  <div class="toolbar">
+    <button id="expand" type="button">Expand all</button>
+    <button id="collapse" type="button">Collapse all</button>
+  </div>
+  <div id="tree" class="canvas" aria-label="Evaluator flowchart as a tree"></div>
+  <noscript>JavaScript is required to display the tree.</noscript>
+</main>
+<script>
+(() => {
+  const nodes = {
+    A:  { text: "Eval(source, env)" },
+    B:  { text: "Normalize input; create environment if omitted" },
+    C:  { text: "Source expression cached?", decision: true },
+    D:  { text: "Reuse parsed form" },
+    E:  { text: "Reader.Read(source)" },
+    E1: { text: "Lex: mask comments, tokenize, track indentation" },
+    E2: { text: "Parse: build SExpression / symbol / scalar values" },
+    F:  { text: "Cache parsed form" },
+    G:  { text: "_Evaluate(form, env)" },
+    H:  { text: "SExpression or atom?", decision: true },
+    I:  { text: "Inspect raw head" },
+    J:  { text: "Resolve symbol/path in environment or return literal" },
+    K:  { text: "Special form?", decision: true },
+    L:  { text: "Evaluate condition only" },
+    M:  { text: "Evaluate > count 2" },
+    N:  { text: "Resolve count → 3" },
+    O:  { text: "Evaluate arguments → 3, 2" },
+    P:  { text: "Apply registered > operator → true" },
+    Q:  { text: "Truthy?", decision: true },
+    R:  { text: 'Evaluate true branch → "yes"' },
+    S:  { text: 'Evaluate false branch → "no"' },
+    T:  { text: 'Return "yes"' },
+    U:  { text: "Resolve operator; evaluate arguments left-to-right" },
+    V:  { text: "Apply builtin/custom operator or invoke lambda" }
+  };
+  const edges = {
+    A: [["B"]],
+    B: [["C"]],
+    C: [["D", "Yes"], ["E", "No"]],
+    D: [["G"]],
+    E: [["E1"]],
+    E1: [["E2"]],
+    E2: [["F"]],
+    F: [["G"]],
+    G: [["H"]],
+    H: [["I", "SExpression"], ["J", "Atom"]],
+    I: [["K"]],
+    K: [["L", "Yes: if"], ["U", "No"]],
+    L: [["M"]],
+    M: [["N"]],
+    N: [["O"]],
+    O: [["P"]],
+    P: [["Q"]],
+    Q: [["R", "Yes"], ["S", "No"]],
+    R: [["T"]],
+    S: [["T"]],
+    U: [["V"]],
+    V: [["T"]]
+  };
+
+  const rendered = new Set();
+  function makeList(outgoing) {
+    const list = document.createElement("ul");
+    for (const [id, branch] of outgoing) {
+      const node = nodes[id];
+      const item = document.createElement("li");
+      const seen = rendered.has(id);
+      const children = edges[id] || [];
+      const content = document.createElement(seen ? "a" : children.length ? "summary" : "div");
+      if (seen) {
+        content.className = "reference";
+        content.href = `#node-${id}`;
+      } else {
+        rendered.add(id);
+        content.id = `node-${id}`;
+        if (!children.length) content.classList.add("leaf");
+        if (node.decision) content.classList.add("decision");
+      }
+      if (branch) {
+        const label = document.createElement("span");
+        label.className = "branch";
+        label.textContent = `${branch}: `;
+        content.append(label);
+      }
+      content.append(document.createTextNode(node.text));
+      if (seen) content.append(document.createTextNode(" ↗"));
+      if (!seen && children.length) {
+        const details = document.createElement("details");
+        details.open = true;
+        details.append(content, makeList(children));
+        item.append(details);
+      } else {
+        item.append(content);
+      }
+      list.append(item);
+    }
+    return list;
+  }
+
+  const tree = document.getElementById("tree");
+  tree.append(makeList([["A"]]));
+  tree.addEventListener("click", event => {
+    const link = event.target.closest("a.reference");
+    if (!link) return;
+    const target = document.getElementById(link.getAttribute("href").slice(1));
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+      if (parent.tagName === "DETAILS") parent.open = true;
+    }
+  });
+  document.getElementById("expand").addEventListener("click", () => {
+    tree.querySelectorAll("details").forEach(node => { node.open = true; });
+  });
+  document.getElementById("collapse").addEventListener("click", () => {
+    tree.querySelectorAll("details").forEach(node => { node.open = false; });
+  });
+})();
+</script>
+</body>
+</html>
