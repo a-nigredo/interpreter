@@ -1,5 +1,11 @@
 ﻿; A small Lisp-like evaluator for AutoHotkey v2.
 ; See README.md for syntax and examples.
+; Evaluation strategy: recursively walk the parsed expression tree. Ordinary
+; operator and lambda calls are eager (call-by-value), evaluating arguments
+; left-to-right before invocation. Special forms control evaluation themselves
+; (for example, if evaluates only the selected branch; and/or short-circuit).
+; Lambdas capture their defining environment; this evaluator is not lazy and
+; does not compile expressions to bytecode.
 
 #Include Reader.ahk
 
